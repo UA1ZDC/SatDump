@@ -47,6 +47,8 @@ namespace satdump
         bool satellite_finder_was_asked = false, show_satellite_finder_window = false;
 
     private:
+        bool selectRotatorHandler(const std::string &rotator_id);
+
         void saveConfig()
         {
             nlohmann::ordered_json cfg;
@@ -54,7 +56,10 @@ namespace satdump
             cfg["rotator_algo"] = object_tracker.getRotatorConfig();
             cfg["autotrack_cfg"] = auto_scheduler.getAutoTrackCfg();
             if (rotator_handler)
+            {
+                cfg["rotator_type"] = rotator_handler->get_id();
                 cfg["rotator_config"][rotator_handler->get_id()] = rotator_handler->get_settings();
+            }
 
             db->set_user_json("recorder_tracking", cfg);
         }

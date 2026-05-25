@@ -29,14 +29,26 @@ namespace satdump
         for (auto &st : rotator_options)
             rotator_options_str += st.name + '\0';
 
+        nlohmann::json tracking_cfg = db->get_user_json("recorder_tracking");
+        std::string rotator_type = "anglespeed";
+        if (!tracking_cfg.is_null() && tracking_cfg.contains("rotator_type"))
+            rotator_type = tracking_cfg["rotator_type"].get<std::string>();
+        for (int i = 0; i < (int)rotator_options.size(); i++)
+        {
+            if (rotator_options[i].name == rotator_type)
+            {
+                selected_rotator_handler = i;
+                break;
+            }
+        }
+
         rotator_handler = rotator_options[selected_rotator_handler].construct();
 
         if (rotator_handler)
         {
             try
             {
-                nlohmann::json cfg = db->get_user_json("recorder_tracking");
-                rotator_handler->set_settings(cfg["rotator_config"][rotator_handler->get_id()]);
+                rotator_handler->set_settings(tracking_cfg["rotator_config"][rotator_handler->get_id()]);
             }
             catch (std::exception &)
             {
@@ -47,7 +59,8 @@ namespace satdump
         object_tracker.setQTH(qth_lon, qth_lat, qth_alt);
         object_tracker.setRotator(rotator_handler);
         object_tracker.setObject(object_tracker.TRACKING_SATELLITE, 57166); // Phoenix replaced King for default sat
-        object_tracker.rotator_target_pos_updated_callback = [this](double az, double el) { sat_finder.setTarget(az, el); };
+        object_tracker.setRotatorTargetPosUpdatedCallback([this](double az, double el)
+                                                          { sat_finder.setTarget(az, el); });
 
         // Init Sat finder
         sat_finder.setQTH(qth_lon, qth_lat, qth_alt);
@@ -85,7 +98,36 @@ namespace satdump
         }
     }
 
-    TrackingWidget::~TrackingWidget() { saveConfig(); }
+    TrackingWidget::~TrackingWidget()
+    {
+        object_tracker.setRotatorTargetPosUpdatedCallback({});
+        saveConfig();
+    }
+
+    bool TrackingWidget::selectRotatorHandler(const std::string &rotator_id)
+    {
+        if (rotator_handler && rotator_handler->get_id() == rotator_id)
+            return true;
+
+        if (rotator_handler && rotator_handler->is_connected())
+        {
+            logger->warn("Cannot switch rotator type to %s while current rotator is connected", rotator_id.c_str());
+            return false;
+        }
+
+        for (int i = 0; i < (int)rotator_options.size(); i++)
+        {
+            if (rotator_options[i].name == rotator_id)
+            {
+                selected_rotator_handler = i;
+                rotator_handler = rotator_options[selected_rotator_handler].construct();
+                object_tracker.setRotator(rotator_handler);
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     void TrackingWidget::render()
     {
@@ -110,16 +152,18 @@ namespace satdump
             ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
             if (ImGui::Combo("Type##rotatortype", &selected_rotator_handler, rotator_options_str.c_str()))
             {
-                rotator_handler = rotator_options[selected_rotator_handler].construct();
-                object_tracker.setRotator(rotator_handler);
+                if (selectRotatorHandler(rotator_options[selected_rotator_handler].name))
+                {
+                    try
+                    {
+                        nlohmann::json cfg = db->get_user_json("recorder_tracking");
+                        rotator_handler->set_settings(cfg["rotator_config"][rotator_handler->get_id()]);
+                    }
+                    catch (std::exception &)
+                    {
+                    }
 
-                try
-                {
-                    nlohmann::json cfg = db->get_user_json("recorder_tracking");
-                    rotator_handler->set_settings(cfg["rotator_config"][rotator_handler->get_id()]);
-                }
-                catch (std::exception &)
-                {
+                    saveConfig();
                 }
             }
             if (rotator_handler->is_connected())
@@ -181,7 +225,14 @@ namespace satdump
                     if (disable_import)
                         style::beginDisabled();
                     if (config_import_export.draw_import())
-                        config_import_export.do_import(auto_scheduler, object_tracker, rotator_handler);
+                    {
+                        if (config_import_export.do_import(auto_scheduler,
+                                                           object_tracker,
+                                                           rotator_handler,
+                                                           [this](const std::string &rotator_id)
+                                                           { return selectRotatorHandler(rotator_id); }))
+                            saveConfig();
+                    }
                     if (disable_import)
                         style::endDisabled();
 

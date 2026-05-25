@@ -5,6 +5,8 @@
 #include "core/plugin.h"
 #include "init.h"
 
+#include <utility>
+
 namespace satdump
 {
     ObjectTracker::ObjectTracker(bool is_gui) : is_gui(is_gui)
@@ -42,6 +44,8 @@ namespace satdump
 
     ObjectTracker::~ObjectTracker()
     {
+        setRotatorTargetPosUpdatedCallback({});
+
         backend_should_run = false;
         if (backend_thread.joinable())
             backend_thread.join();
@@ -115,23 +119,33 @@ namespace satdump
 
     void ObjectTracker::setRotatorEngaged(bool v)
     {
-        rotator_handler_mtx.lock();
+        rotator_config_mtx.lock();
         rotator_engaged = v;
-        rotator_handler_mtx.unlock();
+        rotator_config_mtx.unlock();
     }
 
     void ObjectTracker::setRotatorTracking(bool v)
     {
-        rotator_handler_mtx.lock();
+        rotator_config_mtx.lock();
         rotator_tracking = v;
-        rotator_handler_mtx.unlock();
+        rotator_config_mtx.unlock();
     }
 
     void ObjectTracker::setRotatorReqPos(float az, float el)
     {
-        rotator_handler_mtx.lock();
-        rot_current_req_pos.az = az;
-        rot_current_req_pos.el = el;
-        rotator_handler_mtx.unlock();
+        setManualRotatorRequest({az, el});
+    }
+
+    void ObjectTracker::setRotatorTargetPosUpdatedCallback(std::function<void(double, double)> callback)
+    {
+        std::lock_guard<std::mutex> lock(rotator_callback_mtx);
+        rotator_target_pos_updated_callback = std::move(callback);
+    }
+
+    void ObjectTracker::notifyRotatorTargetPosUpdated(double az, double el)
+    {
+        std::lock_guard<std::mutex> lock(rotator_callback_mtx);
+        if (rotator_target_pos_updated_callback)
+            rotator_target_pos_updated_callback(az, el);
     }
 } // namespace satdump

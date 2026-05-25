@@ -121,7 +121,10 @@ namespace satdump
         exported_config["tracking"]["rotator_algo"] = tracker.getRotatorConfig();
         exported_config["tracking"]["autotrack_cfg"] = scheduler.getAutoTrackCfg();
         if (rotator_handler)
+        {
+            exported_config["tracking"]["rotator_type"] = rotator_handler->get_id();
             exported_config["tracking"]["rotator_config"][rotator_handler->get_id()] = rotator_handler->get_settings();
+        }
 
         // Tracked Objects
         exported_config["tracked_objects"] = scheduler.getTracked();
@@ -142,18 +145,21 @@ namespace satdump
             });
     }
 
-    void TrackingImportExport::do_import(AutoTrackScheduler &scheduler, ObjectTracker &tracker, std::shared_ptr<rotator::RotatorHandler> rotator_handler)
+    bool TrackingImportExport::do_import(AutoTrackScheduler &scheduler,
+                                         ObjectTracker &tracker,
+                                         std::shared_ptr<rotator::RotatorHandler> &rotator_handler,
+                                         const std::function<bool(const std::string &)> &select_rotator_handler)
     {
         // Sanity Checks
         if (!import_file.isValid())
         {
             import_message.set_message(style::theme.red, "Select a valid import file first");
-            return;
+            return false;
         }
         if (!import_autotrack_settings && !import_tracked_objects && !import_rotator_settings)
         {
             import_message.set_message(style::theme.red, "Select at least one setting to import");
-            return;
+            return false;
         }
 
         try
@@ -166,14 +172,37 @@ namespace satdump
             if (import_rotator_settings)
             {
                 tracker.setRotatorConfig(imported_config["tracking"]["rotator_algo"]);
-                if (imported_config["tracking"]["rotator_config"].contains(rotator_handler->get_id()))
+                bool import_handler_settings = rotator_handler != nullptr;
+                if (imported_config["tracking"].contains("rotator_type"))
+                {
+                    std::string imported_rotator_type = imported_config["tracking"]["rotator_type"].get<std::string>();
+                    if (rotator_handler && rotator_handler->get_id() != imported_rotator_type)
+                    {
+                        if (rotator_handler->is_connected())
+                        {
+                            logger->warn("Not switching rotator type to %s as the current rotator is connected", imported_rotator_type.c_str());
+                            import_handler_settings = false;
+                        }
+                        else if (select_rotator_handler && select_rotator_handler(imported_rotator_type))
+                        {
+                            import_handler_settings = rotator_handler != nullptr;
+                        }
+                        else
+                        {
+                            logger->warn("Not switching rotator type to %s as it is not available", imported_rotator_type.c_str());
+                            import_handler_settings = false;
+                        }
+                    }
+                }
+
+                if (import_handler_settings && imported_config["tracking"]["rotator_config"].contains(rotator_handler->get_id()))
                 {
                     if (rotator_handler->is_connected())
                         logger->warn("Not importing some rotator settings as the rotator is currently connected");
                     else
                         rotator_handler->set_settings(imported_config["tracking"]["rotator_config"][rotator_handler->get_id()]);
                 }
-                else
+                else if (import_handler_settings)
                     logger->warn("Not importing some rotator settings as they are not included in this config");
             }
         }
@@ -181,9 +210,10 @@ namespace satdump
         {
             import_message.set_message(style::theme.red, "Error importing config!");
             logger->error("Tracking import error: %s", e.what());
-            return;
+            return false;
         }
 
         import_message.set_message(style::theme.green, "Successfully imported config");
+        return true;
     }
 } // namespace satdump

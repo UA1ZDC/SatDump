@@ -6,6 +6,8 @@
 #include "common/widgets/timed_message.h"
 #include "imgui/dialogs/widget.h"
 
+#include <functional>
+
 namespace satdump
 {
     class TrackingImportExport
@@ -34,6 +36,9 @@ namespace satdump
         bool draw_import();
 
         void do_export(AutoTrackScheduler &scheduler, ObjectTracker &tracker, std::shared_ptr<rotator::RotatorHandler> rotator_handler);
-        void do_import(AutoTrackScheduler &scheduler, ObjectTracker &tracker, std::shared_ptr<rotator::RotatorHandler> rotator_handler);
+        bool do_import(AutoTrackScheduler &scheduler,
+                       ObjectTracker &tracker,
+                       std::shared_ptr<rotator::RotatorHandler> &rotator_handler,
+                       const std::function<bool(const std::string &)> &select_rotator_handler);
     };
 } // namespace satdump

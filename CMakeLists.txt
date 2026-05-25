@@ -278,6 +278,7 @@ if(BUILD_GUI)
 endif()
 
 if(BUILD_TESTING)
+    enable_testing()
     add_subdirectory(src-testing)
 endif()
 

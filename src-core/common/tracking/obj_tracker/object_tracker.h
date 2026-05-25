@@ -1,5 +1,7 @@
 #pragma once
 
+#include <atomic>
+#include <functional>
 #include <vector>
 #include <string>
 #include <mutex>
@@ -111,15 +113,74 @@ namespace satdump
 
     private: // Current satellite
         SatAzEl sat_current_pos;
+        SatAzEl sat_current_vel;
+        double sat_current_range = 0;
+
+        struct TrackingRuntimeState
+        {
+            SatAzEl sat_current_pos;
+            SatAzEl sat_current_vel;
+            double sat_current_range = 0;
+            double next_aos_time = -1;
+            double next_los_time = -1;
+            SatAzEl sat_next_aos_pos;
+            SatAzEl sat_next_los_pos;
+        };
+
+        struct RotatorState
+        {
+            SatAzEl current_pos;
+            SatAzEl req_pos;
+            SatAzEl reqlast_pos;
+            SatAzEl req_vel;
+            SatAzEl reqlast_vel;
+        };
+
+        struct RotatorRuntimeConfig
+        {
+            bool engaged = false;
+            bool tracking = false;
+            bool park_while_idle = false;
+            bool rounding = false;
+            int decimal_multiplier = 1000;
+            SatAzEl park_position;
+            double unpark_at_minus = 60;
+            bool meridian_flip_correction = false;
+            int az_min = 0;
+            int az_max = 360;
+            float min_correction_azimuth = 0;
+            float max_correction_azimuth = 360;
+            float az_delta = 0;
+            float el_delta = 0;
+            float time_delta_ms = 0;
+            double update_period = 1;
+            double tracking_time_offset = 0;
+            double correction_az = 0;
+            double correction_el = 0;
+            double correction_el_dir = 0;
+        };
 
         std::mutex upcoming_passes_mtx;
         std::vector<SatAzEl> upcoming_pass_points;
-        void updateNextPass(double current_time);
-        float correctRotatorAzimuth(const float az);
+        float min_correction_azimuth = 0;
+        float max_correction_azimuth = 360;
+        RotatorRuntimeConfig getRotatorRuntimeConfig();
+        void setCorrectionAzimuthRange(float min_azimuth, float max_azimuth);
+        void updateNextPass(double current_time, const RotatorRuntimeConfig &config);
+        float correctRotatorAzimuth(const float az, const RotatorRuntimeConfig &config);
+        float correctRotatorElevation(const float el, const RotatorRuntimeConfig &config);
 
         double next_aos_time = -1, next_los_time = -1;
         SatAzEl sat_next_aos_pos;
         SatAzEl sat_next_los_pos;
+        std::mutex runtime_state_mtx;
+        TrackingRuntimeState getTrackingRuntimeState();
+        void setCurrentTargetState(const SatAzEl &pos, const SatAzEl &vel, double range);
+        void setNextPassState(double aos_time, double los_time, const SatAzEl &aos_pos, const SatAzEl &los_pos);
+        RotatorState getRotatorState();
+        void setRotatorCurrentPos(const SatAzEl &pos);
+        void setRotatorRequestState(const SatAzEl &req_pos, const SatAzEl &req_vel, bool update_last);
+        void setManualRotatorRequest(const SatAzEl &req_pos);
 
     private: // Rotator control
         bool rotator_engaged = false;
@@ -129,9 +190,20 @@ namespace satdump
         SatAzEl rot_current_pos;
         SatAzEl rot_current_req_pos;
         SatAzEl rot_current_reqlast_pos;
+        SatAzEl rot_current_req_vel;
+        SatAzEl rot_current_reqlast_vel;
 
         std::mutex rotator_handler_mtx;
         std::shared_ptr<rotator::RotatorHandler> rotator_handler;
+        std::mutex rotator_config_mtx;
+
+        double rotator_correction_az = 0;
+        double rotator_correction_el = 0;
+        double rotator_correction_el_dir = 0;
+        float az_delta = 0;
+        float el_delta = 0;
+        float rotator_time_delta_ms = 0;
+        std::atomic_bool pass_trajectory_dirty = false;
 
         double rotator_update_period = 1;
         bool rotator_park_while_idle = false;
@@ -149,8 +221,9 @@ namespace satdump
 
         double tracking_time_offset = 0;
 
-    public: // Handlers
-        std::function<void(double, double)> rotator_target_pos_updated_callback; //Todo: this calls from rotatorth_thread
+        std::mutex rotator_callback_mtx;
+        std::function<void(double, double)> rotator_target_pos_updated_callback;
+        void notifyRotatorTargetPosUpdated(double az, double el);
 
     public: // Functions
         nlohmann::json getStatus();
@@ -162,6 +235,7 @@ namespace satdump
         void setRotatorEngaged(bool v);
         void setRotatorTracking(bool v);
         void setRotatorReqPos(float az, float el);
+        void setRotatorTargetPosUpdatedCallback(std::function<void(double, double)> callback);
 
         void renderPolarPlot();
         void renderSelectionMenu();

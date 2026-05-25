@@ -32,7 +32,7 @@ namespace rotator
         nlohmann::json get_settings();
 
         rotator_status_t get_pos(float *az, float *el);
-        rotator_status_t set_pos(float az, float el);
+        rotator_status_t set_pos(float az, float el, float az_vel = 0, float el_vel = 0);
 
         void render();
         bool is_connected();

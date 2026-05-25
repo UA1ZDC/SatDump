@@ -1,6 +1,10 @@
 #pragma once
 
+#include <functional>
+#include <memory>
 #include <string>
+#include <vector>
+
 #include "nlohmann/json.hpp"
 #include "nlohmann/json_utils.h"
 
@@ -16,11 +20,14 @@ namespace rotator
     class RotatorHandler
     {
     public:
+        virtual ~RotatorHandler() = default;
+
         virtual std::string get_id() = 0;
         virtual void set_settings(nlohmann::json settings) = 0;
         virtual nlohmann::json get_settings() = 0;
         virtual rotator_status_t get_pos(float *az, float *el) = 0;
-        virtual rotator_status_t set_pos(float az, float el) = 0;
+        virtual rotator_status_t set_pos(float az, float el, float az_vel = 0, float el_vel = 0) = 0;
+        virtual void service() {}
         virtual void render() = 0;
         virtual bool is_connected() = 0;
         virtual void connect() = 0;

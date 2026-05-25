@@ -113,8 +113,11 @@ namespace rotator
         return ROT_ERROR_CON;
     }
 
-    rotator_status_t RotctlHandler::set_pos(float az, float el)
+    rotator_status_t RotctlHandler::set_pos(float az, float el, float az_vel, float el_vel)
     {
+        (void)az_vel;
+        (void)el_vel;
+
         if (client == nullptr)
             return ROT_ERROR_CON;
 
