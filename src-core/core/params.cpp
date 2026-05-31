@@ -25,6 +25,14 @@ namespace satdump
                 else
                     p_string = "";
             }
+            else if (type_str == "text")
+            {
+                d_type = PARAM_TEXT;
+                if (hasValue)
+                    p_string = p_json["value"].get<std::string>();
+                else
+                    p_string = "";
+            }
             else if (type_str == "password")
             {
                 d_type = PARAM_PASSWORD;
@@ -177,6 +185,8 @@ namespace satdump
 
             if (d_type == PARAM_STRING)
                 ImGui::InputText(d_id.c_str(), &p_string);
+            else if (d_type == PARAM_TEXT)
+                ImGui::InputTextMultiline(d_id.c_str(), &p_string, ImVec2(500, 90), ImGuiInputTextFlags_WordWrap);
             else if (d_type == PARAM_PASSWORD)
                 ImGui::InputText(d_id.c_str(), &p_string, ImGuiInputTextFlags_Password);
             else if (d_type == PARAM_INT)
@@ -216,7 +226,7 @@ namespace satdump
         nlohmann::json EditableParameter::getValue() const
         {
             nlohmann::json v;
-            if (d_type == PARAM_STRING || d_type == PARAM_PASSWORD || d_type == PARAM_LABELED_OPTIONS)
+            if (d_type == PARAM_STRING || d_type == PARAM_TEXT || d_type == PARAM_PASSWORD || d_type == PARAM_LABELED_OPTIONS)
                 v = std::string(p_string);
             else if (d_type == PARAM_INT)
                 v = p_int;
@@ -241,7 +251,7 @@ namespace satdump
 
         nlohmann::json EditableParameter::setValue(nlohmann::json v)
         {
-            if (d_type == PARAM_STRING || d_type == PARAM_PASSWORD)
+            if (d_type == PARAM_STRING || d_type == PARAM_TEXT || d_type == PARAM_PASSWORD)
                 p_string = v.get<std::string>();
             else if (d_type == PARAM_INT)
                 p_int = v.get<int>();

@@ -11,6 +11,7 @@ namespace satdump
         {
         private:
             Flowgraph flowgraph;
+            std::map<std::string, int> cfg_expression_nodes;
 
         private: // TODOREWORK?
             class DatasetProductSource_Node : public NodeInternal
@@ -25,7 +26,11 @@ namespace satdump
 
                 void process()
                 {
-                    outputs[0].ptr = std::shared_ptr<products::Product>(proc->get_instrument_products(product_id, product_index), [](products::Product *) {}); // No Deleter
+                    products::Product *product = proc->get_instrument_products(product_id, product_index);
+                    if (!product)
+                        throw satdump_exception("Dataset product " + product_id + " at index " + std::to_string(product_index) + " was not found!");
+
+                    outputs[0].ptr = std::shared_ptr<products::Product>(product, [](products::Product *) {}); // No Deleter
                     has_run = true;
                 }
 
@@ -60,6 +65,7 @@ namespace satdump
             bool can_process();
             void process(float *progress = nullptr);
             void renderUI();
+            void applyParamsToFlowgraph();
         };
     } // namespace handlers
 } // namespace satdump

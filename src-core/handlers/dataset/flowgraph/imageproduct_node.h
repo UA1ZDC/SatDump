@@ -48,6 +48,7 @@ namespace satdump
     {
     private:
         std::string expression;
+        int output_depth = 0;
 
         bool processing = false;
         float progress = 0;
@@ -67,6 +68,8 @@ namespace satdump
 
             std::shared_ptr<image::Image> img_out = std::make_shared<image::Image>();
             *img_out = products::generate_expression_product_composite(img_pro.get(), expression, &progress);
+            if (output_depth > 0 && img_out->depth() != output_depth)
+                *img_out = img_out->to_depth(output_depth);
 
             outputs[0].ptr = img_out;
 
@@ -78,6 +81,8 @@ namespace satdump
         {
             ImGui::SetNextItemWidth(200 * ui_scale);
             ImGui::InputTextMultiline("Expression", &expression);
+            ImGui::SetNextItemWidth(200 * ui_scale);
+            ImGui::InputInt("Output Depth", &output_depth);
 
             if (processing)
                 ImGui::ProgressBar(progress, {200 * ui_scale, 0});
@@ -87,12 +92,14 @@ namespace satdump
         {
             nlohmann::json j;
             j["expression"] = expression;
+            j["output_depth"] = output_depth;
             return j;
         }
 
         void from_json(nlohmann::json j)
         {
             expression = j["expression"];
+            output_depth = j.contains("output_depth") ? j["output_depth"].get<int>() : 0;
         }
     };
 }

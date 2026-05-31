@@ -5,6 +5,7 @@
 #include "nlohmann/json.hpp"
 
 //// TODOREWORK
+#include "core/exception.h"
 #include "logger.h"
 #include "imgui/imgui.h"
 #include "imgui/imgui_stdlib.h"
@@ -177,6 +178,21 @@ namespace satdump
             return j;
         }
 
+        bool setNodeConfigValue(int node_id, const std::string &key, nlohmann::json value)
+        {
+            for (auto &n : nodes)
+            {
+                if (n->id != node_id)
+                    continue;
+
+                nlohmann::json cfg = n->internal->to_json();
+                cfg[key] = value;
+                n->internal->from_json(cfg);
+                return true;
+            }
+            return false;
+        }
+
         void setJSON(nlohmann::json j)
         {
             nodes.clear();
@@ -184,7 +200,15 @@ namespace satdump
 
             for (auto &n : j["nodes"].items())
             {
-                auto i = node_internal_registry[n.value()["int_id"]]();
+                std::string internal_id = n.value()["int_id"].get<std::string>();
+                auto internal_factory = node_internal_registry.find(internal_id);
+                if (internal_factory == node_internal_registry.end() || !internal_factory->second)
+                    throw satdump_exception("Flowgraph node type " + internal_id + " is not registered!");
+
+                auto i = internal_factory->second();
+                if (!i)
+                    throw satdump_exception("Flowgraph node type " + internal_id + " returned a null node!");
+
                 nodes.push_back(std::make_shared<Node>(this, n.value(), i));
             }
             links = j["links"];

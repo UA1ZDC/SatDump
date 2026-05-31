@@ -119,7 +119,14 @@ namespace satdump
                 if (image_proj_valid)
                     needs_to_update |= ImGui::Checkbox("Remove Background", &remove_background_img);
 
+                bool can_huesaturation = image.channels() >= 3;
+                if (!can_huesaturation)
+                    huesaturation_img = false;
+                if (!can_huesaturation)
+                    style::beginDisabled();
                 needs_to_update |= ImGui::Checkbox("Hue/Saturation", &huesaturation_img);
+                if (!can_huesaturation)
+                    style::endDisabled();
                 if (huesaturation_img)
                 {
                     for (int i = 0; i < 7; i++)
@@ -375,6 +382,10 @@ namespace satdump
 
         void ImageHandler::do_process()
         {
+            bool can_huesaturation = image.channels() >= 3;
+            if (!can_huesaturation)
+                huesaturation_img = false;
+
             bool image_needs_processing = huesaturation_img | equalize_img | equalize_perchannel_img | white_balance_img | normalize_img | invert_img | median_blur_img | rotate180_image |
                                           geocorrect_image | despeckle_img | brightness_contrast_image | remove_background_img /*OVERLAY*/;
 

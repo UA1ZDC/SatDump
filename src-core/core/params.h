@@ -21,6 +21,7 @@ namespace satdump
             enum ParameterType
             {
                 PARAM_STRING,
+                PARAM_TEXT,
                 PARAM_PASSWORD,
                 PARAM_INT,
                 PARAM_FLOAT,
@@ -71,6 +72,8 @@ namespace satdump
                 std::string type = "invalid";
                 if (v.d_type == PARAM_STRING)
                     type = "string";
+                else if (v.d_type == PARAM_TEXT)
+                    type = "text";
                 else if (v.d_type == PARAM_PASSWORD)
                     type = "password";
                 else if (v.d_type == PARAM_LABELED_OPTIONS)
@@ -95,6 +98,7 @@ namespace satdump
                     type = "baseband_type";
 
                 j["name"] = v.d_name;
+                j["type"] = type;
                 if (v.d_description.size() > 0)
                     j["description"] = v.d_description;
                 j["value"] = v.getValue();
