@@ -14,6 +14,9 @@
 
 namespace satdump
 {
+    static constexpr float ROTATOR_HOT_OFFSET_LIMIT_DEG = 0.5f;
+    static constexpr float ROTATOR_HOT_OFFSET_STEP_DEG = 0.01f;
+
     ObjectTracker::RotatorRuntimeConfig ObjectTracker::getRotatorRuntimeConfig()
     {
         std::lock_guard<std::mutex> lock(rotator_config_mtx);
@@ -358,8 +361,18 @@ namespace satdump
         ImGui::Separator();
         ImGui::Spacing();
 
-        correction_changed |= widgets::SteppedSliderFloat("Azimuth delta", &az_delta, -2.5, 2.5, 0.1);
-        correction_changed |= widgets::SteppedSliderFloat("Elevation delta", &el_delta, -2.5, 2.5, 0.1);
+        correction_changed |= widgets::SteppedSliderFloat("Azimuth delta (deg)", &az_delta,
+                                                          -ROTATOR_HOT_OFFSET_LIMIT_DEG,
+                                                          ROTATOR_HOT_OFFSET_LIMIT_DEG,
+                                                          ROTATOR_HOT_OFFSET_STEP_DEG,
+                                                          "%.2f deg",
+                                                          ImGuiSliderFlags_AlwaysClamp);
+        correction_changed |= widgets::SteppedSliderFloat("Elevation delta (deg)", &el_delta,
+                                                          -ROTATOR_HOT_OFFSET_LIMIT_DEG,
+                                                          ROTATOR_HOT_OFFSET_LIMIT_DEG,
+                                                          ROTATOR_HOT_OFFSET_STEP_DEG,
+                                                          "%.2f deg",
+                                                          ImGuiSliderFlags_AlwaysClamp);
         correction_changed |= widgets::SteppedSliderFloat("Time Delta", &rotator_time_delta_ms, -500, 500, 10, "%.1f ms");
 
         ImGui::Spacing();
@@ -423,8 +436,6 @@ namespace satdump
         v["rotator_correction_az"] = rotator_correction_az;
         v["rotator_correction_el"] = rotator_correction_el;
         v["rotator_correction_el_dir"] = rotator_correction_el_dir;
-        v["az_delta"] = az_delta;
-        v["el_delta"] = el_delta;
         v["rotator_time_delta_ms"] = rotator_time_delta_ms;
         return v;
     }
@@ -448,8 +459,8 @@ namespace satdump
         rotator_correction_az = getValueOrDefault(v["rotator_correction_az"], rotator_correction_az);
         rotator_correction_el = getValueOrDefault(v["rotator_correction_el"], rotator_correction_el);
         rotator_correction_el_dir = getValueOrDefault(v["rotator_correction_el_dir"], rotator_correction_el_dir);
-        az_delta = getValueOrDefault(v["az_delta"], az_delta);
-        el_delta = getValueOrDefault(v["el_delta"], el_delta);
+        az_delta = 0;
+        el_delta = 0;
         rotator_time_delta_ms = getValueOrDefault(v["rotator_time_delta_ms"], rotator_time_delta_ms);
         pass_trajectory_dirty.store(true);
     }
