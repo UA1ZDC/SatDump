@@ -19,7 +19,7 @@ namespace jpss
             uint16_t ephem_valid_time_days = dat[0] << 8 | dat[1];
             uint32_t ephem_valid_time_millis_of_days = dat[2] << 24 | dat[3] << 16 | dat[4] << 8 | dat[5];
             uint16_t ephem_valid_time_micros_of_millis = dat[6] << 8 | dat[7];
-            return -378694800.0 + ephem_valid_time_days * 86400 + 3600 + double(ephem_valid_time_millis_of_days) / 1e3 + double(ephem_valid_time_micros_of_millis) / 1e6;
+            return -378694800.0 + ephem_valid_time_days * 86400.0 + 3600 + double(ephem_valid_time_millis_of_days) / 1e3 + double(ephem_valid_time_micros_of_millis) / 1e6;
         }
 
         inline float get_float(uint8_t *dat)
