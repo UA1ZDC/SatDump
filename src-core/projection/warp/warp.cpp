@@ -199,6 +199,12 @@ namespace satdump
                     xx = xy[0];
                     yy = xy[1];
 
+                    // FIX D: a degenerate/failed TPS can yield NaN/inf coordinates. (int)NaN is UB and
+                    // slips past the range checks below, so get_pixel_bilinear() reads out of bounds and
+                    // the OpenMP CPU warp segfaults. Reject non-finite mappings up front.
+                    if (!std::isfinite(xx) || !std::isfinite(yy))
+                        continue;
+
                     if (xx < 0 || yy < 0)
                         continue;
 

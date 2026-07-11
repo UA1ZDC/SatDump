@@ -1,4 +1,6 @@
 #include "warp_bkd.h"
+#include <map>
+#include <cmath>
 
 #include "common/geodetic/vincentys_calculations.h"
 #include "core/exception.h"
@@ -32,29 +34,25 @@ namespace satdump
         int calculateSegmentNumberToSplitInto(WarpOperation &operation_t, double &median_dist)
         {
             int nsegs = 1;
-            std::vector<satdump::projection::GCP> gcps_curr = operation_t.ground_control_points;
-            // Filter GCPs, only keep each first y in x
-            std::sort(gcps_curr.begin(), gcps_curr.end(),
-                      [&operation_t](auto &el1, auto &el2) { return el1.y * operation_t.input_image->width() + el1.x < el2.y * operation_t.input_image->width() + el2.x; });
-            {
-                std::vector<satdump::projection::GCP> gcps_curr_bkp = gcps_curr;
-                gcps_curr.clear();
-                for (int y = 0; y < (int)gcps_curr_bkp.size() - 1; y++)
-                {
-                    auto gcp1 = gcps_curr_bkp[y];
-                    auto gcp2 = gcps_curr_bkp[y + 1];
-                    if (gcp1.y != gcp2.y)
-                        gcps_curr.push_back(gcp2);
-                }
-            }
+            // FIX A: estimate along-track GCP spacing from a CONSISTENT cross-track column.
+            // The old code deduped "first-x per y"; for instruments with forced_gcps_x and irregular
+            // per-row GCP validity (VIIRS) that interleaved nadir (x~0) and mid-swath (x~3199) GCPs on
+            // adjacent rows, so consecutive "distances" were cross-track (~770km) not along-track
+            // (~36km), inflating the segment count (53 vs the correct ~2). Group GCPs by x-column and
+            // use the densest column (one point per along-track step) for the median spacing.
+            std::map<int, std::vector<satdump::projection::GCP>> by_col;
+            for (auto &g : operation_t.ground_control_points)
+                by_col[(int)g.x].push_back(g);
+            std::vector<satdump::projection::GCP> gcps_curr;
+            for (auto &kv : by_col)
+                if (kv.second.size() > gcps_curr.size())
+                    gcps_curr = kv.second;
+            std::sort(gcps_curr.begin(), gcps_curr.end(), [](auto &a, auto &b) { return a.y < b.y; });
 
             std::vector<double> distances;
             for (int y = 0; y < (int)gcps_curr.size() - 1; y++)
             {
-                auto gcp1 = gcps_curr[y];
-                auto gcp2 = gcps_curr[y + 1];
-
-                auto gcp_dist = geodetic::vincentys_inverse(geodetic::geodetic_coords_t(gcp1.lat, gcp1.lon, 0), geodetic::geodetic_coords_t(gcp2.lat, gcp2.lon, 0));
+                auto gcp_dist = geodetic::vincentys_inverse(geodetic::geodetic_coords_t(gcps_curr[y].lat, gcps_curr[y].lon, 0), geodetic::geodetic_coords_t(gcps_curr[y + 1].lat, gcps_curr[y + 1].lon, 0));
                 distances.push_back(gcp_dist.distance);
             }
 
@@ -65,6 +63,12 @@ namespace satdump
             nsegs = int((media_dist * gcps_curr.size()) / SEGMENT_SIZE_KM);
             if (nsegs == 0)
                 nsegs = 1;
+            // Keep each segment local enough for an accurate per-segment TPS. A swath that curves
+            // around a pole (VIIRS) cannot be represented by one/few large TPS patches, so floor the
+            // segment count by image height. ~512 rows/segment -> VIIRS ~21, MERSI ~4 (unchanged).
+            int min_segs = (int)std::ceil(operation_t.input_image->height() / 1024.0);
+            if (nsegs < min_segs)
+                nsegs = min_segs;
 
             logger->trace("We will split into %d segments. Median distance is %f km and total (avg) distance is %f km", nsegs, media_dist, media_dist * gcps_curr.size());
 

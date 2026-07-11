@@ -199,8 +199,14 @@ namespace satdump
                     arma::mat matOut(X.data(), X.getNumRows(), X.getNumCols(), false, true);
 #if ARMA_VERSION_MAJOR > 6 || (ARMA_VERSION_MAJOR == 6 && ARMA_VERSION_MINOR >= 500)
                     // Perhaps available in earlier versions, but didn't check
-                    return arma::solve(matOut, matA, matRHS,
-                                       arma::solve_opts::equilibrate + arma::solve_opts::no_approx);
+                    // FIX B: no_approx refuses an approximate solution for ill-conditioned /
+                    // near-singular systems (VIIRS near-pole swaths, duplicate GCPs), returning false.
+                    // The caller then early-returns with TPS coefficients UNSET, so the whole warp
+                    // segment renders nothing. Fall back to the plain (approximating) solver.
+                    if (arma::solve(matOut, matA, matRHS,
+                                    arma::solve_opts::equilibrate + arma::solve_opts::no_approx))
+                        return true;
+                    return arma::solve(matOut, matA, matRHS);
 #else
                     return arma::solve(matOut, matA, matRHS);
 #endif
