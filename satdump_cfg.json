@@ -231,6 +231,36 @@
             "name": "Default QTH Label",
             "description": "Default map label for QTH marker"
         },
+        "default_borders_color": {
+            "type": "color",
+            "value": [0.0, 1.0, 0.0, 1.0],
+            "name": "Default Borders Color",
+            "description": "Default color for map borders overlay"
+        },
+        "default_shores_color": {
+            "type": "color",
+            "value": [1.0, 1.0, 0.0, 1.0],
+            "name": "Default Shores Color",
+            "description": "Default color for shores overlay"
+        },
+        "default_cities_color": {
+            "type": "color",
+            "value": [1.0, 0.0, 0.0, 1.0],
+            "name": "Default Cities Color",
+            "description": "Default color for cities overlay"
+        },
+        "default_qth_color": {
+            "type": "color",
+            "value": [1.0, 0.0, 1.0, 1.0],
+            "name": "Default QTH Color",
+            "description": "Default color for QTH marker overlay"
+        },
+        "default_latlon_color": {
+            "type": "color",
+            "value": [0.0, 0.0, 1.0, 1.0],
+            "name": "Default Lat/Lon Grid Color",
+            "description": "Default color for lat/lon grid overlay"
+        },
         "tle_update_interval": {
             "type": "options",
             "value": "1 day",
