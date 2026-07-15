@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 
 #include "products/dataset.h"
 #include "products/image_product.h"
@@ -18,6 +19,7 @@
 #include "common/tracking/tle.h"
 #include "core/resources.h"
 #include "nlohmann/json_utils.h"
+#include "init.h" // satdump::db_tle (TLE registry)
 
 namespace elektro_arktika
 {
@@ -150,6 +152,51 @@ namespace elektro_arktika
             else
                 logger->error("No further MSU-GS processing will be performed for this ELEKTRO sat!");
 
+            // --- Geo-referencing (re-enabled; upstream had this as TODOREWORK) --------------
+            // Attach the MSU-GS scan projection ("normal_single_xy_line") + TLE + per-line
+            // timestamps so the raw VIS scan can be reprojected to a geo-referenced disk and have
+            // a lat/lon grid + coastlines/borders overlaid downstream. sat_num comes from the
+            // pipeline "satellite_number" param (mappi passes it per ELEKTRO satellite).
+            // NORAD + nominal sub-satellite longitude (deg E) per ELEKTRO. sub_lon drives the GEOS
+            // projection (lon0); a wrong value puts the disk at the wrong longitude, so it MUST come
+            // from the real satellite -- mappi passes "satellite_number" in the pipeline params.
+            int msugs_norad = 0;
+            double msugs_sub_lon = 0;
+            bool msugs_sat_known = false;
+            if (!is_arktika)
+                switch (sat_num)
+                {
+                case 2: msugs_norad = 41105; msugs_sub_lon = -14.5; msugs_sat_known = true; break; // ELEKTRO-L 2
+                case 3: msugs_norad = 44903; msugs_sub_lon = 165.8; msugs_sat_known = true; break; // ELEKTRO-L 3
+                case 4: msugs_norad = 55506; msugs_sub_lon = 165.8; msugs_sat_known = true; break; // ELEKTRO-L 4 (verify slot)
+                case 5: msugs_norad = 67756; msugs_sub_lon = 76.09; msugs_sat_known = true; break; // ELEKTRO-L 5
+                default: break;                                                                     // unknown -> no geo-referencing
+                }
+            if (!msugs_sat_known)
+                logger->warn("MSU-GS: unknown satellite_number=%d -> no geo-referencing. mappi must pass it.", sat_num);
+            std::optional<satdump::TLE> msugs_tle;
+            if (msugs_norad != 0 && satdump::db_tle)
+                msugs_tle = satdump::db_tle->get_from_norad_time(msugs_norad, dataset.timestamp);
+            const std::string msugs_proj_res = "projections_settings/elektro_l3_msugs_vis2.json";
+            const bool msugs_can_project = msugs_tle.has_value() && resources::resourceExists(msugs_proj_res);
+            if (!msugs_can_project)
+                logger->warn("MSU-GS: no TLE/proj for sat_num=%d (norad=%d) -> products NOT geo-referenced", sat_num, msugs_norad);
+            else
+                logger->info("MSU-GS: geo-referencing enabled (norad=%d)", msugs_norad);
+
+            // The reader's per-line timestamps are unusable: msu_vis_reader decodes the onboard clock
+            // with `data[10] << 32` on a uint8_t (UB) -> garbage (~7e16). ELEKTRO is geostationary, so
+            // exact per-line time is not needed to place the disk; synthesize a uniform scan ramp around
+            // the processing time so the projection's TLE lands on the correct sub-satellite longitude.
+            std::vector<double> msugs_ts(vis1_reader.timestamps.size());
+            {
+                const double scan_dur = 600.0; // ~10 min MSU-GS full-disk scan
+                const double t_start = (double)dataset.timestamp - scan_dur;
+                const size_t n = msugs_ts.size();
+                for (size_t i = 0; i < n; i++)
+                    msugs_ts[i] = t_start + scan_dur * (n > 1 ? (double)i / (double)(n - 1) : 0.0);
+            }
+
             // MSUVIS1 TODOREWORK
             {
                 ////////////////////////////////////////// mtvza_status = SAVING;
@@ -180,6 +227,10 @@ namespace elektro_arktika
                 msuvis_product.images.push_back({0, "MSUGS-VIS-1", "1", vis1_reader.getImage1(), 10, t1});
                 msuvis_product.images.push_back({1, "MSUGS-VIS-2", "2", vis2_reader.getImage1(), 10, t2});
                 msuvis_product.images.push_back({2, "MSUGS-VIS-3", "3", vis3_reader.getImage1(), 10, t3});
+
+                if (msugs_can_project)
+                    msuvis_product.set_proj_cfg_tle_timestamps(loadJsonFile(resources::getResourcePath(msugs_proj_res)),
+                                                               msugs_tle, msugs_ts);
 
                 msuvis_product.save(directory);
                 dataset.products_list.push_back("MSUGS_VIS1");
@@ -219,6 +270,10 @@ namespace elektro_arktika
                 msuvis_product.images.push_back({1, "MSUGS-VIS-2", "2", vis2_reader.getImage2(), 10, t2});
                 msuvis_product.images.push_back({2, "MSUGS-VIS-3", "3", vis3_reader.getImage2(), 10, t3});
 
+                if (msugs_can_project)
+                    msuvis_product.set_proj_cfg_tle_timestamps(loadJsonFile(resources::getResourcePath(msugs_proj_res)),
+                                                               msugs_tle, msugs_ts);
+
                 msuvis_product.save(directory);
                 dataset.products_list.push_back("MSUGS_VIS2");
 
@@ -246,6 +301,49 @@ namespace elektro_arktika
             image::save_img(image3, directory + "/MSU-GS-3");
             channels_statuses[2] = DONE;
 #endif
+
+            // --- IR product (geo-referenced full disk via a static GEOS projection) ----------
+            // The 7 IR channels (4..10) form a clean geostationary full disk. Unlike the raw VIS
+            // scan, this is a regular grid, so a standard GEOS projection (like MSG SEVIRI's) makes
+            // it a proper geo-referenced full disk with grid/coastlines overlay. Params below are an
+            // initial calibration (disk centre + scale) to be refined against coastlines.
+            {
+                std::string ir_dir = d_output_file_hint.substr(0, d_output_file_hint.rfind('/')) + "/MSUGS_IR";
+                if (!std::filesystem::exists(ir_dir))
+                    std::filesystem::create_directory(ir_dir);
+
+                satdump::products::ImageProduct msuir_product;
+                msuir_product.instrument_name = "msugs_ir";
+                for (int i = 0; i < 7; i++)
+                {
+                    satdump::ChannelTransform t; t.init_none();
+                    msuir_product.images.push_back({i, "MSU-GS-" + std::to_string(i + 4), std::to_string(i + 4), infr_reader.getImage(i), 10, t});
+                }
+
+                if (!msuir_product.images.empty() && msugs_sat_known)
+                {
+                    // NOTE: the GEOS json key is "lon0" in DEGREES (proj_json.h from_json does
+                    // lam0 = lon0*DEG2RAD). A "lam0" key is silently IGNORED -- don't use it.
+                    const double SX = 3752.0, SY = -3752.0; // projection-plane m/px (calib)
+                    const double CX = 1647.0, CY = 1700.0;  // disk centre px (calib)
+                    nlohmann::json ir_proj;
+                    ir_proj["type"] = "geos";
+                    ir_proj["altitude"] = 35785831.0;
+                    ir_proj["sweep_x"] = false;
+                    ir_proj["lon0"] = msugs_sub_lon;
+                    ir_proj["scalar_x"] = SX;
+                    ir_proj["scalar_y"] = SY;
+                    ir_proj["offset_x"] = -CX * SX;
+                    ir_proj["offset_y"] = -CY * SY;
+                    ir_proj["width"] = (int)msuir_product.images[0].image.width();
+                    ir_proj["height"] = (int)msuir_product.images[0].image.height();
+                    msuir_product.set_proj_cfg(ir_proj);
+                    logger->info("MSU-GS IR: GEOS proj attached (lon0=%.2f, %dx%d)", msugs_sub_lon,
+                                 (int)msuir_product.images[0].image.width(), (int)msuir_product.images[0].image.height());
+                }
+                msuir_product.save(ir_dir);
+                dataset.products_list.push_back("MSUGS_IR");
+            }
 
             for (int i = 0; i < 7; i++)
             {
