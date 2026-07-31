@@ -20,10 +20,6 @@ namespace satdump
                 fsfsm_file_ext = ".cadu";
             }
 
-            std::vector<ModuleDataType> S2UDPxRITCADUextractor::getInputTypes() { return {DATA_FILE, DATA_STREAM}; }
-
-            std::vector<ModuleDataType> S2UDPxRITCADUextractor::getOutputTypes() { return {DATA_FILE}; }
-
             S2UDPxRITCADUextractor::~S2UDPxRITCADUextractor() {}
 
             void S2UDPxRITCADUextractor::process()
