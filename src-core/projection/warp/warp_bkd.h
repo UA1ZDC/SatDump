@@ -6,6 +6,14 @@
 #include <algorithm>
 #include "warp.h"
 
+// Distance to a pole, in km, below which a segment is treated as covering it: the
+// segment is rotated bodily so the pole lands on the equator, and its output crop is
+// extended past the control-point bounding box out to +-90 (a swath crossing the pole
+// has GCPs that stop short of it). Shared by smart_warp.cpp, which makes the rotation
+// decision, and warp.cpp, which makes the crop decision - the two must agree, or the
+// crop stops matching the fit.
+#define MIN_POLE_DISTANCE 1200
+
 namespace satdump
 {
     namespace warp

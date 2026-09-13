@@ -1,5 +1,8 @@
 #include "channel_reader.h"
 #include "common/ccsds/ccsds_time.h"
+#include "logger.h"
+#include <algorithm>
+#include <cmath>
 
 namespace jpss
 {
@@ -138,19 +141,109 @@ namespace jpss
             }
         }
 
-        image::Image VIIRSReader::getImage()
+        image::Image VIIRSReader::getImage(double pass_t0)
         {
-            image::Image image(16, channelSettings.totalWidth, channelSettings.zoneHeight * (segments.size() + 1), 1);
             timestamps.clear();
+
+            // Place each decoded scan on a TIME-PROPORTIONAL row block.
+            //
+            // When scans are dropped, consecutive rows otherwise carry timestamps that
+            // are several scan periods apart. The projection then has control points
+            // whose ground positions jump, and the warp spline stretches the
+            // neighbouring imagery across ground that was never observed - on
+            // 202608070056 SUOMI NPP that painted a saturated white band (value 255)
+            // straight across the 10.8um product. Inserting blank scans keeps the row
+            // index proportional to time, so a gap stays a gap.
+            //
+            // Image::init memsets the buffer, so inserted scans are simply black; they
+            // still get a synthetic timestamp below, because leaving a hole in the
+            // control-point grid would put the stretch straight back.
+            std::vector<size_t> dst_scan(segments.size(), 0);
+            size_t nscans = segments.size();
+            std::vector<double> deltas;
+            double median_dt = 0;
+
+            if (segments.size() > 2)
+            {
+                for (size_t i = 0; i + 1 < segments.size(); i++)
+                    deltas.push_back(segments[i + 1].timestamp - segments[i].timestamp);
+                std::vector<double> sorted_dt = deltas;
+                std::sort(sorted_dt.begin(), sorted_dt.end());
+                median_dt = sorted_dt[sorted_dt.size() / 2];
+            }
+
+            if (median_dt > 0)
+            {
+                // Index every scan by ABSOLUTE time from a common origin.
+                //
+                // The first version of this counted rows from each channel's own first
+                // surviving scan (dst_scan[0] = 0 always) and sized the raster from that
+                // channel's own scan count. Channels lose different scans, so their first
+                // surviving scan is not the same instant - and both were then handed the
+                // SAME projection config. Measured on 202608100953 SUOMI NPP: the M-band
+                // rasters came out 5472/5488/5520/5552 rows tall, and composites drawn from
+                // different bands sat 23.7 and 46.6 km apart on the ground, with composites
+                // that mix I and M bands misregistered against themselves (CIR: 21.9 km
+                // between its own red and green). Raw-raster correlation showed the row
+                // offset equalling the height difference exactly (32 rows -> 31.91).
+                //
+                // Anchoring on a pass-wide t0 puts every channel on one time grid: a scan at
+                // time t always lands on row round((t - t0) / dt), whatever else was lost.
+                const long MAX_GAP_SCANS = 256;
+                const double t0 = (pass_t0 >= 0) ? pass_t0 : segments[0].timestamp;
+                size_t maxrow = 0;
+                bool sane = true;
+
+                for (size_t i = 0; i < segments.size(); i++)
+                {
+                    long k = std::lround((segments[i].timestamp - t0) / median_dt);
+                    if (k < 0) // scan earlier than the declared pass start - refuse to guess
+                    {
+                        sane = false;
+                        break;
+                    }
+                    dst_scan[i] = (size_t)k;
+                    if ((size_t)k > maxrow)
+                        maxrow = (size_t)k;
+                }
+
+                // A corrupt timestamp must not be able to size the raster arbitrarily.
+                if (sane && maxrow + 1 > segments.size() * 2 + (size_t)MAX_GAP_SCANS)
+                    sane = false;
+
+                if (!sane)
+                {
+                    logger->warn("VIIRS: timestamps imply %zu rows against %zu decoded scans - not padding",
+                                 maxrow + 1, segments.size());
+                    for (size_t i = 0; i < segments.size(); i++)
+                        dst_scan[i] = i;
+                }
+                else
+                {
+                    nscans = maxrow + 1;
+                    if (nscans > segments.size())
+                        logger->debug("VIIRS: %zu decoded scans -> %zu rows from pass start (%zu blank)",
+                                      segments.size(), nscans, nscans - segments.size());
+                }
+            }
+            else
+            {
+                for (size_t i = 0; i < segments.size(); i++)
+                    dst_scan[i] = i;
+            }
+
+            image::Image image(16, channelSettings.totalWidth, channelSettings.zoneHeight * (nscans + 1), 1);
+            timestamps.assign(nscans, -1);
 
             // Recompose image
             for (size_t seg_n = 0; seg_n < segments.size(); seg_n++)
             {
                 VIIRS_Segment &segment = segments[seg_n];
+                size_t base_line = dst_scan[seg_n] * channelSettings.zoneHeight;
 
                 for (size_t seg_line = 0; seg_line < (size_t)channelSettings.zoneHeight; seg_line++)
                 {
-                    size_t current_line = seg_n * channelSettings.zoneHeight + ((channelSettings.zoneHeight - 1) - seg_line);
+                    size_t current_line = base_line + ((channelSettings.zoneHeight - 1) - seg_line);
                     size_t det_offset = 0;
 
                     for (size_t det_n = 0; det_n < 6; det_n++)
@@ -164,7 +257,20 @@ namespace jpss
                     }
                 }
 
-                timestamps.push_back(segment.timestamp);
+                timestamps[dst_scan[seg_n]] = segment.timestamp;
+            }
+
+            // Synthetic timestamps for the inserted scans, interpolated from the last
+            // real one at the median scan period.
+            for (size_t i = 0; i < timestamps.size(); i++)
+            {
+                if (timestamps[i] >= 0)
+                    continue;
+                size_t prev = i;
+                while (prev > 0 && timestamps[prev] < 0)
+                    prev--;
+                if (timestamps[prev] > 0)
+                    timestamps[i] = timestamps[prev] + median_dt * (double)(i - prev);
             }
 
             return image;

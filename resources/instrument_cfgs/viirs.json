@@ -3,7 +3,7 @@
     "presets": [
         {
             "name": "AVHRR 221 False Color",
-            "expression": "chi2, chi2, chi1",
+            "expression": "sm=(i2, sun_angle, 0.000000, 8.000000);sm*(chi2) + (1-sm)*(1-chi5), sm*(chi2) + (1-sm)*(1-chi5), sm*(chi1) + (1-sm)*(1-chi5)",
             "image": {
                 "equalize": true
             },
@@ -11,7 +11,7 @@
         },
         {
             "name": "AVHRR 3a21 False Color",
-            "expression": "chi3, chi2, chi1",
+            "expression": "sm=(i3, sun_angle, 0.000000, 8.000000);sm*(chi3) + (1-sm)*(1-chi5), sm*(chi2) + (1-sm)*(1-chi5), sm*(chi1) + (1-sm)*(1-chi5)",
             "image": {
                 "equalize": true
             },
@@ -29,11 +29,11 @@
         },
         {
             "name": "VIIRS I321/I221 Mix",
-            "expression": "(chi3 * 0.4 + chi2 * 0.6) * 4 - 0.2, chi2 * 4 - 0.2, chi1 * 4 - 0.2"
+            "expression": "sm=(i3, sun_angle, 0.000000, 8.000000);sm*((chi3 * 0.4 + chi2 * 0.6) * 4 - 0.2) + (1-sm)*(1-chi5), sm*(chi2 * 4 - 0.2) + (1-sm)*(1-chi5), sm*(chi1 * 4 - 0.2) + (1-sm)*(1-chi5)"
         },
         {
             "name": "True Color",
-            "expression": "chm5, chm4, chm3",
+            "expression": "sm=(m5, sun_angle, 0.000000, 8.000000);sm*(chm5) + (1-sm)*(1-chm15), sm*(chm4) + (1-sm)*(1-chm15), sm*(chm3) + (1-sm)*(1-chm15)",
             "image": {
                 "equalize": true
             },
@@ -41,7 +41,7 @@
         },
         {
             "name": "Urban False Color",
-            "expression": "chm11,chm10,chm5",
+            "expression": "sm=(m11, sun_angle, 0.000000, 8.000000);sm*(chm11) + (1-sm)*(1-chm15), sm*(chm10) + (1-sm)*(1-chm15), sm*(chm5) + (1-sm)*(1-chm15)",
             "image": {
                 "individual_equalize": true
             },
@@ -58,7 +58,7 @@
         },
         {
             "name": "Day Microphysics",
-            "expression": "chi1, chi3^2.5,chi4",
+            "expression": "sm=(i1, sun_angle, 0.000000, 8.000000);sm*(chi1) + (1-sm)*(1-chi5), sm*(chi3^2.5) + (1-sm)*(1-chi5), sm*(chi4) + (1-sm)*(1-chi5)",
             "image": {
                 "individual_equalize": true
             },
@@ -74,7 +74,7 @@
         },
         {
             "name": "CIR (Color Infrared)",
-            "expression": "chi3, chm5, chm4",
+            "expression": "sm=(i3, sun_angle, 0.000000, 8.000000);sm*(chi3) + (1-sm)*(1-chi5), sm*(chm5) + (1-sm)*(1-chi5), sm*(chm4) + (1-sm)*(1-chi5)",
             "image": {
                 "individual_equalize": true
             },
@@ -82,7 +82,7 @@
         },
         {
             "name": "Agriculture",
-            "expression": "chm10,chm7,chm3",
+            "expression": "sm=(m10, sun_angle, 0.000000, 8.000000);sm*(chm10) + (1-sm)*(1-chm15), sm*(chm7) + (1-sm)*(1-chm15), sm*(chm3) + (1-sm)*(1-chm15)",
             "image": {
                 "equalize": true,
                 "white_balance": true
@@ -91,7 +91,7 @@
         },
         {
             "name": "Geology",
-            "expression": "chm11,chm10,chm3",
+            "expression": "sm=(m11, sun_angle, 0.000000, 8.000000);sm*(chm11) + (1-sm)*(1-chm15), sm*(chm10) + (1-sm)*(1-chm15), sm*(chm3) + (1-sm)*(1-chm15)",
             "image": {
                 "individual_equalize": true,
                 "white_balance": true
@@ -100,7 +100,7 @@
         },
         {
             "name": "Bathymetric",
-            "expression": "chm5, chm4, chm1",
+            "expression": "sm=(m5, sun_angle, 0.000000, 8.000000);sm*(chm5) + (1-sm)*(1-chm15), sm*(chm4) + (1-sm)*(1-chm15), sm*(chm1) + (1-sm)*(1-chm15)",
             "image": {
                 "equalize": true
             },
@@ -108,7 +108,7 @@
         },
         {
             "name": "Cirrus IR (ABI band 4 like)",
-            "expression": "chm9",
+            "expression": "sm=(m9, sun_angle, 0.000000, 8.000000);sm*(chm9) + (1-sm)*(1-chm15), sm*(chm9) + (1-sm)*(1-chm15), sm*(chm9) + (1-sm)*(1-chm15)",
             "image": {
                 "white_balance": true
             },
@@ -116,7 +116,7 @@
         },
         {
             "name": "Cloud Type RGB",
-            "expression": "chm9^1.5, chm5^0.75, chm10",
+            "expression": "sm=(m9, sun_angle, 0.000000, 8.000000);sm*(chm9^1.5) + (1-sm)*(1-chm15), sm*(chm5^0.75) + (1-sm)*(1-chm15), sm*(chm10) + (1-sm)*(1-chm15)",
             "image": {
                 "individual_equalize": true
             },
@@ -124,7 +124,7 @@
         },
         {
             "name": "Cloud Phase RGB",
-            "expression": "chm10, chm11, chm5",
+            "expression": "sm=(m10, sun_angle, 0.000000, 8.000000);sm*(chm10) + (1-sm)*(1-chm15), sm*(chm11) + (1-sm)*(1-chm15), sm*(chm5) + (1-sm)*(1-chm15)",
             "image": {
                 "individual_equalize": true
             },
@@ -148,7 +148,7 @@
         },
         {
             "name": "Day Land-Cloud Fire RGB",
-            "expression": "ref_channel=i1;chm11,chi2,chi1"
+            "expression": "sm=(i1, sun_angle, 0.000000, 8.000000);ref_channel=i1;sm*(chm11) + (1-sm)*(1-chi5), sm*(chi2) + (1-sm)*(1-chi5), sm*(chi1) + (1-sm)*(1-chi5)"
         },
         {
             "name": "Panchromatic",
