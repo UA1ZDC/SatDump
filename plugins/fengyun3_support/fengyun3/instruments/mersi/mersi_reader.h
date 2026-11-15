@@ -34,6 +34,27 @@ namespace fengyun3
             double ms_scale = 1e3;
             int timestamp3g_mode = false;
 
+            // On-board calibration of the 250 m thermal bands (MERSI-2, MERSI-LL).
+            // The head frame carries, after a 551-byte header, three contiguous
+            // 12-bit sections: space view, VOC and blackbody. Each section is
+            // [250 m channel][40 detectors][m samples] then [1 km channel][10 det][m/4],
+            // with m = 3a, 2a and a. Seven blackbody thermistor counts and the scan
+            // mirror side sit as eight 12-bit words at header byte calib_prt_byte.
+            int calib_a = 0;                    // blackbody samples per 250 m detector, 0 = disabled
+            std::vector<int> calib_ir_channels; // 250 m channel indices to extract
+            int calib_prt_byte = 539;
+
+            struct CalibScan
+            {
+                int segment;          // `segments` when the head was read; image row block = segment + 1
+                uint16_t prt[7];      // blackbody thermistor counts
+                int side;             // scan mirror side bit
+                std::vector<float> sv; // [ir channel][detector] medians
+                std::vector<float> bb;
+                std::vector<float> voc;
+            };
+            std::vector<CalibScan> calib_scans;
+
         protected:
             void init()
             {
@@ -85,6 +106,7 @@ namespace fengyun3
             void process_curr();
             void process_head();
             void process_scan();
+            void extract_calibration(int words);
 
         public:
             int segments;
@@ -141,6 +163,10 @@ namespace fengyun3
                 calib_byte_offset = 551;
                 calib_length = 110400;
 
+                // SV/VOC/BB = 192/128/64 samples per 250 m detector; bands 24, 25
+                calib_a = 64;
+                calib_ir_channels = {4, 5};
+
                 MERSIReader::init();
             }
         };
@@ -191,6 +217,10 @@ namespace fengyun3
 
                 calib_byte_offset = 551;
                 calib_length = 34560;
+
+                // SV/VOC/BB = 144/96/48 samples per 250 m detector; 10.8 and 12.0 um
+                calib_a = 48;
+                calib_ir_channels = {0, 1};
 
                 ms_scale = 1e4;
 

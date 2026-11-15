@@ -1,0 +1,41 @@
+{
+    "_comment": "MERSI 250 m thermal-band on-board calibration (SV/BB two-point). Used by fy3_instruments (fengyun3_support). BB thermistor curve: U = DN/(65535-DN), T_K = c0 + c1 U + c2 U^2 + c3 U^3, one row per thermistor (7). Curve form and coefficients from no-mersi (M. Raspaud, Apache-2.0, zenodo 22129256, aux_fy3d.toml / aux_fy3e.toml). Scene BT = (T_mono(L, wavenumber) - tbb_b) / tbb_a; BB radiance uses tbb_a*T_bb + tbb_b. post_linear p0 + p1 L + p2 L^2 is applied to the two-point radiance (identity = [0, 1, 0]).",
+    "fy3d": {
+        "source": "FY-3D MERSI-2: PRT curve fitted to NSMC BBPrtRealTempSheet (no-mersi aux_fy3d.toml); band correction = NSMC L1B TBB_Trans_Coefficient_A/B (bands 24, 25)",
+        "half_window": 10,
+        "tbb_half_window": 20,
+        "prt_cvd": [
+            [262.0896503679869, 1011.3384911060488, -414.1616226340351, -473.0405050206419],
+            [262.2762202403512, 1010.9223225754354, -438.0442119152831, -236.57260996150262],
+            [262.2309401200565, 1010.0320672708267, -407.03882902894065, -587.1003637363773],
+            [262.2968802735664, 1010.9726503723402, -399.6294348885139, -658.8867310829932],
+            [262.35103977092336, 1010.9012363744799, -399.72421651738557, -606.9224105397527],
+            [262.5363551608698, 1012.6913908911662, -414.99967673367775, -491.91848695454775],
+            [262.2208573426735, 886.384921572434, -416.0636345644345, -325.2063633665894]
+        ],
+        "ir_channels": [
+            { "abs_index": 4, "band": "24", "wavelength_um": 10.8, "wavenumber": 925.9259259259259, "tbb_a": 1.00133, "tbb_b": -0.0734, "post_linear": [0.0, 1.0, 0.0] },
+            { "abs_index": 5, "band": "25", "wavelength_um": 12.0, "wavenumber": 833.3333333333334, "tbb_a": 1.00065, "tbb_b": 0.0875, "post_linear": [0.0, 1.0, 0.0] }
+        ]
+    },
+    "fy3e": {
+        "source": "FY-3E MERSI-LL: PROVISIONAL PRT curve (no-mersi aux_fy3e.toml: FY-3F shape anchored at 272.19 K @ 848 counts); no band correction",
+        "status": "provisional",
+        "anchor": "PROVISIONAL empirical anchor to AQUA MODIS band 31: CH6 radiance gain 0.935529 fitted on FY-3E orbit 27794 (2026-11-14 15:44 UTC) vs AQUA 12:43 UTC, 2086 uniform sea cells 0.05 deg, median +3.89 K before / 0.00 K after, robust std 0.82 K. Treated as a blackbody-temperature error (-3.64 K at 272.5 K); CH7 gain 0.941322 is the same T_bb shift, not fitted. To be re-fitted on later FY-3E/AQUA pairs.",
+        "half_window": 10,
+        "tbb_half_window": 20,
+        "prt_cvd": [
+            [254.8380303447, 1297.6951877924, -305.0390774120, -557.4182383953],
+            [255.1436000213, 1304.4669863105, -554.8935182370, 2695.9391940077],
+            [255.1855026808, 1293.9420030134, -179.0630024924, -2468.6969176813],
+            [255.4649659552, 1301.5907521530, -507.2051401299, 920.2223127576],
+            [255.0670207000, 1281.4058598296, -35.2929760958, -2924.5938317197],
+            [255.4717576991, 1331.2066569265, -2199.7239002073, 23839.5627361226],
+            [255.4920120822, 1294.3247661606, -272.1101102339, -1119.0830370482]
+        ],
+        "ir_channels": [
+            { "abs_index": 0, "band": "CH6", "wavelength_um": 10.792, "wavenumber": 926.6123054114159, "tbb_a": 1.0, "tbb_b": 0.0, "post_linear": [0.0, 0.935529, 0.0] },
+            { "abs_index": 1, "band": "CH7", "wavelength_um": 11.947, "wavenumber": 837.0302167908262, "tbb_a": 1.0, "tbb_b": 0.0, "post_linear": [0.0, 0.941322, 0.0] }
+        ]
+    }
+}
