@@ -11,6 +11,21 @@
             "expression": "ch3,ch2,ch1"
         },
         {
+            "name": "MSU-GS Visible Channel 1",
+            "expression": "ch1",
+            "autogen": true
+        },
+        {
+            "name": "MSU-GS Visible Channel 2",
+            "expression": "ch2",
+            "autogen": true
+        },
+        {
+            "name": "MSU-GS Visible Channel 3",
+            "expression": "ch3",
+            "autogen": true
+        },
+        {
             "name": "Natural Color",
             "description": "descriptions/NatColor.md",
             "expression": "ch3*1.6,ch2*1.6,ch1*1.6",
