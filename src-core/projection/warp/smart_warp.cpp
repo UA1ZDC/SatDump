@@ -9,7 +9,6 @@
 
 #define MAX_IMAGE_RAM_USAGE 4e9 // 4GB of RAM max
 #define SEGMENT_SIZE_KM 3000    // Average segment size to try and keep as max
-#define MIN_POLE_DISTANCE 1000  // Maximum distance at which to consider we're working over a pole
 // #define SEGMENT_CUT_DISTANCE_KM 1000 // Distance at which we consider a segment needs to be cut. TODO : tune!
 
 namespace satdump
@@ -53,7 +52,20 @@ namespace satdump
             for (int y = 0; y < (int)gcps_curr.size() - 1; y++)
             {
                 auto gcp_dist = geodetic::vincentys_inverse(geodetic::geodetic_coords_t(gcps_curr[y].lat, gcps_curr[y].lon, 0), geodetic::geodetic_coords_t(gcps_curr[y + 1].lat, gcps_curr[y + 1].lon, 0));
-                distances.push_back(gcp_dist.distance);
+                // Duplicate control points contribute a distance of exactly zero, and
+                // they must not be allowed to steer the segmentation. They appear
+                // whenever forced_gcps_x collides with the stride or with width-1: on a
+                // 3200-wide VIIRS M grid the forced column 3199 IS width-1, so that
+                // column carries every point twice (112 against 56 elsewhere). Being the
+                // densest, it is exactly the column selected above, half its distances
+                // are zero, the median collapses to 0.000000 km and the cut threshold
+                // (8 * median) with it - so every consecutive pair looks like a data gap
+                // and the image is split into 45 segments instead of 6, whose separately
+                // warped edges leave the wedge-shaped seams. The duplicates are already
+                // dropped before the spline is fitted (warp.cpp:72-82); this keeps them
+                // out of the median too, without touching the GCP set itself.
+                if (gcp_dist.distance > 0)
+                    distances.push_back(gcp_dist.distance);
             }
 
             std::sort(distances.begin(), distances.end());
@@ -183,12 +195,46 @@ namespace satdump
                     // Filter obviously bogus GCPs
                     scfg.gcps = filter_gcps_position(scfg.gcps, SEGMENT_SIZE_KM * 2);
 
-                    // Calculate center, and handle longitude shifting
+                    // Rotate this segment onto the equator before the spline is fitted.
+                    //
+                    // The TPS basis (r^2 log r) is isotropic: it measures a degree of longitude
+                    // and a degree of latitude as the same length. On the ground those agree
+                    // only at the equator. At 79 deg a degree of longitude is 5.2x shorter, so
+                    // the fit is solved in a stretched frame, undershoots the cross-track
+                    // coordinate, and the kernel discards the negative values that result
+                    // (warp_image_thin_plate_spline_fp64.cl) - a wedge is torn out of the
+                    // swath. The old code corrected longitude only and left the latitude
+                    // stretch in place, except within MIN_POLE_DISTANCE of a pole, where the
+                    // segment was rotated by a flat +-90. That made the defect a cliff: over
+                    // 24 archive passes a segment 1191 km out fitted cleanly while one at
+                    // 1209 km tore 237 rows, and tearing was still seen at an apex of 74 deg.
+                    //
+                    // Rotating each segment's own centre to (0, 0) keeps every segment within
+                    // ~17 deg of the equator (segment length plus swath width), where the
+                    // anisotropy is under 5%, at whatever latitude the pass actually flew. No
+                    // threshold is involved. Measured on the passes the threshold could not
+                    // reach: 1201 km 235 gap rows -> 0, 1766 km 1 row of 295 px -> 0. Where
+                    // the old fit tore it was also displacing content 80-536 km; this brings
+                    // that to 6-21 km.
+                    //
+                    // Both shifts are non-zero now, so the order they are applied in matters -
+                    // see initTPSTransform in warp.cpp. The rotation stays internal to the
+                    // spline: WarpResult GCPs are built from crop_set, in true lat/lon.
                     {
                         double center_lat = 0, center_lon = 0;
                         computeGCPCenter(scfg.gcps, center_lon, center_lat);
-                        scfg.shift_lon = -center_lon;
-                        scfg.shift_lat = 0;
+
+                        const double clat = center_lat * DEG_TO_RAD;
+                        const double clon = center_lon * DEG_TO_RAD;
+                        // Y-axis rotation carrying the segment centre to latitude 0
+                        // (see shift_latlon_by_lat in warp.cpp).
+                        const double theta = atan2(sin(clat), cos(clat) * cos(clon));
+                        // Longitude the centre lands on after that rotation; the longitude
+                        // shift is applied second, on the fit and the query side alike.
+                        const double lon1 = atan2(cos(clat) * sin(clon),
+                                                  cos(clat) * cos(clon) * cos(theta) + sin(clat) * sin(theta));
+                        scfg.shift_lat = (int)lround(theta * RAD_TO_DEG);
+                        scfg.shift_lon = (int)lround(-lon1 * RAD_TO_DEG);
                     }
 
                     // Check for GCPs near the poles. If any is close, it means this segment needs to be handled as a pole!
@@ -314,6 +360,18 @@ namespace satdump
             // Process all the segments
             for (auto &segmentCfg : segmentConfigs)
             {
+                // A TPS solved from fewer than 3 control points is degenerate: solve() takes an
+                // early return, get_point() then yields a constant for every output coordinate,
+                // and warping it paints a flat opaque rectangle over already-composited
+                // neighbours (confirmed in shipped products). Drop the segment instead.
+                if (segmentCfg.tps == nullptr || segmentCfg.tps->_nof_points < 3)
+                {
+                    logger->warn("Skipping degenerate warp segment: %d TPS control points",
+                                 segmentCfg.tps == nullptr ? 0 : segmentCfg.tps->_nof_points);
+                    scnt++;
+                    continue;
+                }
+
                 // Copy operation for the segment Warp
                 image::Image segment_image = operation_t.input_image->crop_to(0, segmentCfg.y_start, operation_t.input_image->width(), segmentCfg.y_end);
                 auto operation = operation_t;

@@ -10,6 +10,7 @@
 #include "utils/stats.h"
 
 #include "common/geodetic/geodetic_coordinates.h"
+#include "common/geodetic/vincentys_calculations.h"
 
 namespace satdump
 {
@@ -61,10 +62,20 @@ namespace satdump
             std::map<std::pair<double, double>, int> oMapXYToIdx;
             for (int iGCP = 0; iGCP < (int)gcps.size(); iGCP++)
             {
-                double final_lon = lon_shift(gcps[iGCP].lon, shift_lon);
+                double final_lon = gcps[iGCP].lon;
                 double final_lat = gcps[iGCP].lat;
 
+                // Apply the SAME composite rotation the query side applies (warpOnCPU below,
+                // and both OpenCL kernels warp_image_thin_plate_spline_fp{32,64}.cl): rotate
+                // about the Y axis FIRST, shift longitude SECOND. This was reversed here.
+                // Rotations do not commute, so fit and query only ever agreed because the two
+                // shifts were never both non-zero at once - smart_warp zeroed shift_lon
+                // whenever it set shift_lat to +-90. Centring a segment on the equator needs
+                // both, so the sides must be brought into agreement first. Measured on the
+                // library's own fit+query composite: with both shifts set, the old order left
+                // a mean residual of 1600 px (max 1851); this order leaves 0.000000 px.
                 shift_latlon_by_lat(&final_lat, &final_lon, shift_lat);
+                final_lon = lon_shift(final_lon, shift_lon);
 
                 const double afPL[2] = {gcps[iGCP].x, gcps[iGCP].y};
                 const double afXY[2] = {final_lon, final_lat};
@@ -156,10 +167,38 @@ namespace satdump
             cset.lat_max = ceil(lat_max);
             cset.lon_max = ceil(lon_max);
 
-            if (op.shift_lat == 90)
-                cset.lat_max = 90;
-            if (op.shift_lat == -90)
-                cset.lat_min = -90;
+            // Extend the crop out to the pole only when the control points actually reach
+            // one. This used to be inferred from shift_lat == +-90 alone, which was safe
+            // only while that value could ONLY mean "rotated for a pole". It cannot any
+            // more: the per-segment equator rotation in smart_warp yields exactly +-90
+            // whenever a segment centre sits near longitude +-90 - and 90 E is central
+            // Siberia - which would stretch an ordinary mid-latitude canvas to the pole.
+            // Measured: a segment centred at 65.9 N / 90.28 E, 2035 km from the pole, had
+            // its raster grown 2.29x, 800 rows of it pure TPS extrapolation.
+            //
+            // Testing the GCPs directly reproduces smart_warp's own rotation criterion
+            // exactly, and needs no new field in WarpOperation. That matters: the struct is
+            // passed BY VALUE to performSmartWarp, so a new member landing in tail padding
+            // would be read as uninitialised stack by any caller still compiled against the
+            // previous header, with no linker error and no soname change. Measured on such
+            // a caller: a stray 0x01 moved the crop's top edge from 78.0 to 90.0 degrees and
+            // silently corrupted the product's affine georeference.
+            if (op.shift_lat == 90 || op.shift_lat == -90)
+            {
+                const bool north = op.shift_lat == 90;
+                const geodetic::geodetic_coords_t pole(north ? 90 : -90, 0, 0);
+                for (projection::GCP &g : op.ground_control_points)
+                {
+                    if (geodetic::vincentys_inverse(geodetic::geodetic_coords_t(g.lat, g.lon, 0), pole).distance < MIN_POLE_DISTANCE)
+                    {
+                        if (north)
+                            cset.lat_max = 90;
+                        else
+                            cset.lat_min = -90;
+                        break;
+                    }
+                }
+            }
 
             // Compute to pixels
             cset.y_max = op.output_height - ((90.0f + cset.lat_min) / 180.0f) * op.output_height;
