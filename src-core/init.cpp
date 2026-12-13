@@ -128,7 +128,7 @@ namespace satdump
 
         try
         {
-            if (std::filesystem::exists("satdump_cfg.json"))
+            if (!satdump::has_release_layout() && std::filesystem::exists("satdump_cfg.json"))
                 satdump_cfg.load("satdump_cfg.json", user_path);
             else
                 satdump_cfg.load(satdump::RESPATH + "satdump_cfg.json", user_path);

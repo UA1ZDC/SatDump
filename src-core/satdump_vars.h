@@ -13,5 +13,11 @@ namespace satdump
     SATDUMP_DLL extern std::string RESPATH;
     SATDUMP_DLL extern std::string LIBPATH;
 
+#if defined(__linux__) && !defined(__ANDROID__)
+    bool has_release_layout();
+#else
+    inline constexpr bool has_release_layout() { return false; }
+#endif
+
     std::string getSatDumpVersionName();
 } // namespace satdump

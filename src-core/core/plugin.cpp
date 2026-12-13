@@ -69,11 +69,16 @@ void loadPlugins(std::map<std::string, std::shared_ptr<satdump::Plugin>> &loaded
 #ifdef __ANDROID__
     plugins_paths.push_back(android_plugins_dir + "/");
 #else
-    if (std::filesystem::exists("plugins")) // Try local plugins directory first
-        plugins_paths.push_back("./plugins");
-    if (std::filesystem::exists(satdump::LIBPATH + "plugins") && // Followed by system
-        std::filesystem::absolute(satdump::LIBPATH + "plugins") != std::filesystem::absolute("./plugins"))
+    if (satdump::has_release_layout())
         plugins_paths.push_back(satdump::LIBPATH + "plugins");
+    else
+    {
+        if (std::filesystem::exists("plugins")) // Try local plugins directory first
+            plugins_paths.push_back("./plugins");
+        if (std::filesystem::exists(satdump::LIBPATH + "plugins") && // Followed by system
+            std::filesystem::absolute(satdump::LIBPATH + "plugins") != std::filesystem::absolute("./plugins"))
+            plugins_paths.push_back(satdump::LIBPATH + "plugins");
+    }
 #endif
 
     if (plugins_paths.size() == 0)
