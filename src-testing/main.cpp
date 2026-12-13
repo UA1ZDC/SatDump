@@ -10,23 +10,32 @@
  * Don't judge the code you might see in there! :)
  **********************************************************************/
 
-#include "handlers/experimental/decoupled/rec_backend.h"
-#include "handlers/experimental/decoupled/rec_frontend.h"
-#include "handlers/experimental/decoupled/test/test_http.h"
-#include "init.h"
+#include "db/kepler/kepler_handler.h"
+#include "image/image.h"
+#include "image/io.h"
 #include "logger.h"
-#include <cmath>
+#include <cstdint>
+#include <cstring>
 
-int main(int argc, char *argv[])
+namespace satdump
 {
-    initLogger();
-    logger->set_level(slog::LOG_ERROR);
-    satdump::initSatDump();
-    completeLoggerInit();
-    logger->set_level(slog::LOG_TRACE);
-
-    auto h = std::make_shared<satdump::handlers::RecFrontendHandler>(std::make_shared<satdump::handlers::TestHttpBackend>(std::make_shared<satdump::handlers::RecBackend>()));
-
-    while (1)
-        ;
+    std::vector<KeplerData> get_tle_simple_url_group();
 }
+
+struct KeplerFetcherBase
+{
+    const std::string type;
+    const bool is_multi;
+    const bool is_historical;
+
+    KeplerFetcherBase(std::string type, bool is_multi, bool is_historical) : type(type), is_multi(is_multi), is_historical(is_historical) {}
+};
+
+struct KeplerFetcherBasicBundle : public KeplerFetcherBase
+{
+    KeplerFetcherBasicBundle() : KeplerFetcherBase("basic_omm_bundle", true, false) {}
+
+    std::string url;
+};
+
+int main(int argc, char *argv[]) { initLogger(); }

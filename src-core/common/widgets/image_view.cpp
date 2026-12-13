@@ -1,5 +1,6 @@
 #include "image_view.h"
 #include "core/style.h"
+#include "i18n.h"
 #include "imgui/imgui.h"
 #include "imgui/imgui_image.h"
 #include "imgui/imgui_internal.h"
@@ -157,7 +158,8 @@ static void SetGridTicks(ImPlotPlot &plot, float target_px = 48.0f)
     const double xmin = x.Range.Min, xmax = x.Range.Max;
     const double ymin = y.Range.Min, ymax = y.Range.Max;
     const double xspan = xmax - xmin;
-    if (xspan <= 0.0)
+    const double yspan = ymax - ymin;
+    if (xspan <= 0.0 || yspan <= 0.0)
         return;
 
     const float wpx = plot.PlotRect.GetWidth();
@@ -171,8 +173,9 @@ static void SetGridTicks(ImPlotPlot &plot, float target_px = 48.0f)
         return;
 
     const int MAX_TICKS = 2048;
-    if (xspan / step > MAX_TICKS)
-        step = TickStep(xspan / MAX_TICKS);
+    const double maxspan = std::max(xspan, yspan);
+    if (maxspan / step > MAX_TICKS)
+        step = TickStep(maxspan / MAX_TICKS);
 
     static thread_local std::vector<double> xticks;
     static thread_local std::vector<double> yticks;
@@ -318,7 +321,7 @@ void ImageViewWidget::draw(ImVec2 win_size)
                 {
                     logger->trace("Crop %d %d, %d %d\n", (int)crop_initial_pos.x, (fimg_height - 1) - (int)crop_initial_pos.y, (int)crop_end_pos.x, (fimg_height - 1) - (int)crop_end_pos.y);
                     if (abs(crop_initial_pos.x - crop_end_pos.x) <= 0 || abs(((fimg_height - 1) - crop_initial_pos.y) - ((fimg_height - 1) - crop_end_pos.y)) <= 0)
-                        logger->error("Crop must be bigger than 0!");
+                        logger->error(_("Crop must be bigger than 0!"));
                     else
                         cropCallback(crop_initial_pos.x, (fimg_height - 1) - crop_initial_pos.y, crop_end_pos.x, (fimg_height - 1) - crop_end_pos.y);
                     isSelectingCrop = false;

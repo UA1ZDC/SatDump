@@ -1,17 +1,18 @@
 #pragma once
 
 #include "flowgraph.h"
+#include "image/expression.h"
 #include "image/io.h"
 #include "image/meta.h"
-#include "projection/projection.h"
-#include "projection/reprojector.h"
-#include "image/expression.h"
 #include "image/processing.h"
 #include "image/hue_saturation_json.h"
 #include <algorithm>
 #include <cstring>
 #include <cmath>
 #include <limits>
+#include "imgui/imgui.h"
+#include "projection/projection.h"
+#include "projection/reprojector.h"
 
 namespace satdump
 {
@@ -21,11 +22,7 @@ namespace satdump
         std::string path;
 
     public:
-        ImageSink_Node()
-            : NodeInternal("Image Sink")
-        {
-            inputs.push_back({"Image"});
-        }
+        ImageSink_Node() : NodeInternal("Image Sink") { inputs.push_back({"Image", "img"}); }
 
         void process()
         {
@@ -49,10 +46,7 @@ namespace satdump
             return j;
         }
 
-        void from_json(nlohmann::json j)
-        {
-            path = j["path"];
-        }
+        void from_json(nlohmann::json j) { path = j["path"]; }
     };
 
     class ImageSource_Node : public NodeInternal
@@ -61,11 +55,7 @@ namespace satdump
         std::string product_path;
 
     public:
-        ImageSource_Node()
-            : NodeInternal("Image Source")
-        {
-            outputs.push_back({"Image"});
-        }
+        ImageSource_Node() : NodeInternal("Image Source") { outputs.push_back({"Image", "img"}); }
 
         void process()
         {
@@ -89,10 +79,7 @@ namespace satdump
             return j;
         }
 
-        void from_json(nlohmann::json j)
-        {
-            product_path = j["path"];
-        }
+        void from_json(nlohmann::json j) { product_path = j["path"]; }
     };
 
     class ImageGetProj_Node : public NodeInternal
@@ -101,11 +88,10 @@ namespace satdump
         std::string path;
 
     public:
-        ImageGetProj_Node()
-            : NodeInternal("Image Get Projection")
+        ImageGetProj_Node() : NodeInternal("Image Get Projection")
         {
-            inputs.push_back({"Image"});
-            outputs.push_back({"Projection"});
+            inputs.push_back({"Image", "img"});
+            outputs.push_back({"Projection", "proj"});
         }
 
         void process()
@@ -133,12 +119,11 @@ namespace satdump
         float progress = 0;
 
     public:
-        ImageReproj_Node()
-            : NodeInternal("Reproj Image")
+        ImageReproj_Node() : NodeInternal("Reproj Image")
         {
-            inputs.push_back({"Image"});
-            inputs.push_back({"Projection"});
-            outputs.push_back({"Image"});
+            inputs.push_back({"Image", "img"});
+            inputs.push_back({"Projection", "proj"});
+            outputs.push_back({"Image", "img"});
         }
 
         void process()
@@ -193,11 +178,7 @@ namespace satdump
         std::string expression;
 
     public:
-        ImageExpression_Node()
-            : NodeInternal("Image Expression")
-        {
-            outputs.push_back({"Image"});
-        }
+        ImageExpression_Node() : NodeInternal("Image Expression") { outputs.push_back({"Image", "img"}); }
 
         void process()
         {
@@ -234,7 +215,7 @@ namespace satdump
             if (ImGui::Button("Add"))
             {
                 std::string name = "Img" + std::to_string(channels.size() + 1);
-                addInputDynamic({name});
+                addInputDynamic({name, "img"});
                 channels.push_back({name, "chimg" + std::to_string(channels.size() + 1)});
             }
         }
@@ -253,7 +234,7 @@ namespace satdump
             channels = j["channels"];
             inputs.clear();
             for (auto &c : channels)
-                inputs.push_back({c.input_name});
+                inputs.push_back({c.input_name, "img"});
         }
     };
 
@@ -263,11 +244,10 @@ namespace satdump
         bool per_channel = false;
 
     public:
-        ImageEqualize_Node()
-            : NodeInternal("Equalize Image")
+        ImageEqualize_Node() : NodeInternal("Equalize Image")
         {
-            inputs.push_back({"Image"});
-            outputs.push_back({"Image"});
+            inputs.push_back({"Image", "img"});
+            outputs.push_back({"Image", "img"});
         }
 
         void process()
@@ -279,10 +259,7 @@ namespace satdump
             has_run = true;
         }
 
-        void render()
-        {
-            ImGui::Checkbox("Per Channel", &per_channel);
-        }
+        void render() { ImGui::Checkbox("Per Channel", &per_channel); }
 
         nlohmann::json to_json()
         {
@@ -291,10 +268,91 @@ namespace satdump
             return j;
         }
 
-        void from_json(nlohmann::json j)
+        void from_json(nlohmann::json j) { per_channel = j["per_channel"]; }
+    };
+
+    class ImageSetAlpha_Node : public NodeInternal
+    {
+    private:
+        float alpha = 1.0;
+
+    public:
+        ImageSetAlpha_Node() : NodeInternal("Set Alpha Image")
         {
-            per_channel = j["per_channel"];
+            inputs.push_back({"Image", "img"});
+            outputs.push_back({"Image", "img"});
         }
+
+        void process()
+        {
+            std::shared_ptr<image::Image> img = std::static_pointer_cast<image::Image>(inputs[0].ptr);
+
+            if (img->channels() == 2)
+            {
+                for (size_t x = 0; x < img->width() * img->height(); x++)
+                    img->setf(1, x, img->getf(1, x) * alpha);
+            }
+            else if (img->channels() == 4)
+            {
+                for (size_t x = 0; x < img->width() * img->height(); x++)
+                    img->setf(3, x, img->getf(3, x) * alpha);
+            }
+            else
+                logger->error("Image must have alpha!");
+
+            outputs[0].ptr = img;
+
+            has_run = true;
+        }
+
+        void render()
+        {
+            ImGui::SetNextItemWidth(200);
+            ImGui::SliderFloat("Alpha", &alpha, 0, 1);
+        }
+
+        nlohmann::json to_json()
+        {
+            nlohmann::json j;
+            j["alpha"] = alpha;
+            return j;
+        }
+
+        void from_json(nlohmann::json j) { alpha = j["alpha"]; }
+    };
+
+    class ImageOverlay_Node : public NodeInternal
+    {
+
+    public:
+        ImageOverlay_Node() : NodeInternal("Overlay Image")
+        {
+            inputs.push_back({"Image 1", "img"});
+            inputs.push_back({"Image 2", "img"});
+            outputs.push_back({"Image", "img"});
+        }
+
+        void process()
+        {
+            std::shared_ptr<image::Image> img1 = std::static_pointer_cast<image::Image>(inputs[0].ptr);
+            std::shared_ptr<image::Image> img2 = std::static_pointer_cast<image::Image>(inputs[1].ptr);
+
+            img1->draw_image_alpha(*img2);
+
+            outputs[0].ptr = img1;
+
+            has_run = true;
+        }
+
+        void render() {}
+
+        nlohmann::json to_json()
+        {
+            nlohmann::json j;
+            return j;
+        }
+
+        void from_json(nlohmann::json j) {}
     };
 
     class ImageHorizontalConcat_Node : public NodeInternal
@@ -449,9 +507,9 @@ namespace satdump
         ImageHorizontalConcat_Node()
             : NodeInternal("Horizontal Image Concat")
         {
-            inputs.push_back({"Left Image"});
-            inputs.push_back({"Right Image"});
-            outputs.push_back({"Image"});
+            inputs.push_back({"Left Image", "img"});
+            inputs.push_back({"Right Image", "img"});
+            outputs.push_back({"Image", "img"});
         }
 
         void process()
@@ -714,8 +772,8 @@ namespace satdump
         ImageAutoCenterCrop_Node()
             : NodeInternal("Auto Center Crop")
         {
-            inputs.push_back({"Image"});
-            outputs.push_back({"Image"});
+            inputs.push_back({"Image", "img"});
+            outputs.push_back({"Image", "img"});
         }
 
         void process()
@@ -1046,8 +1104,8 @@ namespace satdump
         ImageEarthDiskCrop_Node()
             : NodeInternal("Earth Disk Crop")
         {
-            inputs.push_back({"Image"});
-            outputs.push_back({"Image"});
+            inputs.push_back({"Image", "img"});
+            outputs.push_back({"Image", "img"});
         }
 
         void process()
@@ -1223,8 +1281,8 @@ namespace satdump
         ImageCommonNormalize_Node()
             : NodeInternal("Common Normalize")
         {
-            inputs.push_back({"Image"});
-            outputs.push_back({"Image"});
+            inputs.push_back({"Image", "img"});
+            outputs.push_back({"Image", "img"});
         }
 
         void process()
@@ -1559,9 +1617,9 @@ namespace satdump
         ImageAlignToReference_Node()
             : NodeInternal("Align To Reference")
         {
-            inputs.push_back({"Reference Image"});
-            inputs.push_back({"Image"});
-            outputs.push_back({"Image"});
+            inputs.push_back({"Reference Image", "img"});
+            inputs.push_back({"Image", "img"});
+            outputs.push_back({"Image", "img"});
         }
 
         void process()
@@ -1680,8 +1738,8 @@ namespace satdump
         ImageHueSaturation_Node()
             : NodeInternal("Hue Saturation")
         {
-            inputs.push_back({"Image"});
-            outputs.push_back({"Image"});
+            inputs.push_back({"Image", "img"});
+            outputs.push_back({"Image", "img"});
         }
 
         void process()
@@ -1692,7 +1750,8 @@ namespace satdump
 
             std::shared_ptr<image::Image> out = std::make_shared<image::Image>();
             *out = *img;
-            image::hue_saturation(*out, cfg);
+            if (out->channels() >= 3)
+                image::hue_saturation(*out, cfg);
             outputs[0].ptr = out;
             has_run = true;
         }
@@ -1717,4 +1776,4 @@ namespace satdump
                 cfg = j.get<image::HueSaturation>();
         }
     };
-}
+} // namespace satdump

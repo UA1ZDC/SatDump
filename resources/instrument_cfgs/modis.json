@@ -5,7 +5,8 @@
       "name": "AVHRR 221 False Color",
       "expression": "ch2, ch2, ch1",
       "image": {
-        "geo_correct": true
+        "geo_correct": true,
+        "geocorrect": true
       },
       "description": "descriptions/221.md"
     },
@@ -13,7 +14,8 @@
       "name": "Day Land Cloud-Fire RGB",
       "expression": "ch7, ch2, ch1",
       "image": {
-        "geo_correct": true
+        "geo_correct": true,
+        "geocorrect": true
       }
     },
     {
@@ -21,7 +23,14 @@
       "expression": "ch1, ch4, ch3",
       "image": {
         "white_balance": true,
-        "geo_correct": true
+        "geo_correct": true,
+        "geocorrect": true,
+        "filters": [
+          [
+            "white_balance",
+            null
+          ]
+        ]
       },
       "description": "descriptions/TrueColor.md"
     },
@@ -30,7 +39,14 @@
       "expression": "(ch2 + ch1) / 2, (ch2 + ch4) / 2, (ch1 + ch3) / 2",
       "image": {
         "white_balance": true,
-        "geo_correct": true
+        "geo_correct": true,
+        "geocorrect": true,
+        "filters": [
+          [
+            "white_balance",
+            null
+          ]
+        ]
       }
     },
     {
@@ -39,7 +55,20 @@
       "image": {
         "individual_equalize": true,
         "white_balance": true,
-        "geo_correct": true
+        "geo_correct": true,
+        "geocorrect": true,
+        "filters": [
+          [
+            "equalize",
+            {
+              "per_channel": true
+            }
+          ],
+          [
+            "white_balance",
+            null
+          ]
+        ]
       },
       "description": "descriptions/DayMicro.md"
     },
@@ -48,7 +77,16 @@
       "expression": "ch2, ch1, ch4",
       "image": {
         "individual_equalize": true,
-        "geo_correct": true
+        "geo_correct": true,
+        "geocorrect": true,
+        "filters": [
+          [
+            "equalize",
+            {
+              "per_channel": true
+            }
+          ]
+        ]
       },
       "description": "descriptions/CIR.md"
     },
@@ -57,7 +95,16 @@
       "expression": "ch7, ch6, ch3",
       "image": {
         "individual_equalize": true,
-        "geo_correct": true
+        "geo_correct": true,
+        "geocorrect": true,
+        "filters": [
+          [
+            "equalize",
+            {
+              "per_channel": true
+            }
+          ]
+        ]
       },
       "description": "descriptions/Geology.md"
     },
@@ -66,7 +113,16 @@
       "expression": "ch6, ch2, ch3",
       "image": {
         "individual_equalize": true,
-        "geo_correct": true
+        "geo_correct": true,
+        "geocorrect": true,
+        "filters": [
+          [
+            "equalize",
+            {
+              "per_channel": true
+            }
+          ]
+        ]
       },
       "description": "descriptions/Agriculture.md"
     },
@@ -75,7 +131,16 @@
       "expression": "ch1, ch4, ch9",
       "image": {
         "individual_equalize": true,
-        "geo_correct": true
+        "geo_correct": true,
+        "geocorrect": true,
+        "filters": [
+          [
+            "equalize",
+            {
+              "per_channel": true
+            }
+          ]
+        ]
       },
       "description": "descriptions/Bathymetric.md"
     },
@@ -84,7 +149,16 @@
       "expression": "cch32=(32, reflective_radiance, , ); cch31=(31, reflective_radiance, , ); cch20=(20, reflective_radiance, , ); 1-cch32, 1-cch31, 1-cch20",
       "image": {
         "individual_equalize": true,
-        "geo_correct": true
+        "geo_correct": true,
+        "geocorrect": true,
+        "filters": [
+          [
+            "equalize",
+            {
+              "per_channel": true
+            }
+          ]
+        ]
       },
       "description": "descriptions/543b.md"
     },
@@ -92,7 +166,8 @@
       "name": "Night Microphysics",
       "expression": "cch32=(32, brightness_temperature, 0, 500); cch31=(31, brightness_temperature, 0, 500); cch20=(20, brightness_temperature, 0, 500); cchsun=(31, sun_angle, -90, 90); min(1,max(0,((500*(cch32-cch31)+4)/6))), min(1,max(0,(500*(cch31-cch20)/6)))^0.5, min(1,max(0,((500*cch31-243)/50))), ((cch20>0) && (cch31>0) && (cch32>0))",
       "image": {
-        "geo_correct": true
+        "geo_correct": true,
+        "geocorrect": true
       },
       "description": "descriptions/MODIS-Night.md",
       "recipe": {
@@ -145,7 +220,8 @@
       "name": "Dust RGB",
       "expression": "cch32=(32, brightness_temperature, 0, 500); cch31=(31, brightness_temperature, 0, 500); cch29=(29, brightness_temperature, 0, 500); min(1,max(0,((500*(cch32-cch31)+4)/6))), min(1,max(0,(500*(cch31-cch29)/15)))^0.4, min(1,max(0,((500*cch31-261)/28))), ((cch29>0 && cch29<1) && (cch31>0 && cch31<1) && (cch32>0 && cch32<1))",
       "image": {
-        "geo_correct": true
+        "geo_correct": true,
+        "geocorrect": true
       },
       "description": "descriptions/MODIS-Dust.md",
       "recipe": {
@@ -191,7 +267,8 @@
       "name": "24hour Microphysics RGB",
       "expression": "cch32=(32, brightness_temperature, 170, 400); cch31=(31, brightness_temperature, 170, 400); cch29=(29, brightness_temperature, 170, 400); ((cch32-cch31)+0.0173913043478261)/0.0260869565217391, ((cch31-cch29)/0.0260869565217391)^0.833333333333333, (cch31+0.339130434782609)/0.239130434782609",
       "image": {
-        "geo_correct": true
+        "geo_correct": true,
+        "geocorrect": true
       },
       "description": "descriptions/NightMicro.md"
     },
@@ -203,7 +280,13 @@
       "name": "MeCIDA T6a Cirrus Detection (transparent)",
       "expression": "cch11=(33, brightness_temperature, 000.000000, 1000.000000);cch8=(30, brightness_temperature, 000.000000, 1000.000000);0, (cch8-cch11) > -0.0007 ? cch8 < 0.258 ? 1 : 0 : 0, (cch8-cch11) > -0.0007 ? cch8 < 0.258 ? 1 : 0 : 0,(cch8-cch11) > -0.0007 ? cch8 < 0.258 ? 1 : 0 : 0",
       "image": {
-        "remove_background": true
+        "remove_background": true,
+        "filters": [
+          [
+            "remove_background",
+            null
+          ]
+        ]
       }
     },
     {

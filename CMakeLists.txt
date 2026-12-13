@@ -22,10 +22,6 @@ else()
     endif()
 endif()
 
-if(MSVC OR BUILD_MSVC)
-    set(VCPKG_APPLOCAL_DEPS CACHE BOOL FALSE)
-endif()
-
 project(SatDump)
 
 option(BUILD_GUI "Build the GUI" ON)
@@ -33,11 +29,17 @@ option(BUILD_TESTING "Build the testing program" OFF)
 option(BUILD_TOOLS "Build the tools programs" OFF)
 option(BUILD_ZIQ "Build support for the custom ZIQ format" ON)
 option(BUILD_ZIQ2 "Build support for the custom ZIQ2 format (Very WIP)" OFF)
-option(BUILD_MSVC "Build for Windows with MSVC" OFF) # Seems like "MSVC" as a macro messed up below for some reason...
 option(BUILD_OPENCL "Build with OpenCL GPU Accelerations" ON)
 option(BUILD_OPENMP "Build with OpenMP Optimizations" ON)
 option(BUILD_DOCS "Build with Doxygen Documentation" OFF)
 option(ENABLE_INSTALL "Enable INSTALL TARGET" ON)
+option(ENABLE_I18N "Enable internationalizaton (allows changing language)" ON)
+option(ENABLE_CRASHDUMP "Enable crashdump feature (requires libcpptrace or libbacktrace)" ON)
+
+# I18N
+if(ENABLE_I18N)
+    add_compile_definitions(ENABLE_I18N=1)
+endif()
 
 if(ANDROID)
     # Build settings
@@ -95,6 +97,10 @@ if(UNIX)
     set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} -g")
     set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} -O3")
 
+    if(ENABLE_CRASHDUMP)
+        set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} -g")
+    endif()
+
     if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
         set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wno-psabi")
     endif()
@@ -119,7 +125,7 @@ else()
     set(CMAKE_CXX_FLAGS_RELEASE "-O2")
 endif()
 
-if(MSVC OR BUILD_MSVC)
+if(MSVC)
     add_compile_definitions(
         _SILENCE_ALL_CXX17_DEPRECATION_WARNINGS
         _USE_MATH_DEFINES
@@ -135,10 +141,12 @@ if(MSVC OR BUILD_MSVC)
     endif()
 
     # This should be the default, but sometimes it isn't apparently
-    set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} /MD")
-    set(CMAKE_C_FLAGS_RELEASE "${CMAKE_C_FLAGS_RELEASE} /MD")
+    set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} /MD /Z7")
+    set(CMAKE_C_FLAGS_RELEASE "${CMAKE_C_FLAGS_RELEASE} /MD /Z7")
     set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} /MDd")
     set(CMAKE_C_FLAGS_DEBUG "${CMAKE_C_FLAGS_DEBUG} /MDd")
+    set(CMAKE_EXE_LINKER_FLAGS_RELEASE "${CMAKE_EXE_LINKER_FLAGS_RELEASE} /DEBUG /OPT:REF /OPT:ICF /INCREMENTAL:NO")
+    set(CMAKE_SHARED_LINKER_FLAGS_RELEASE "${CMAKE_SHARED_LINKER_FLAGS_RELEASE} /DEBUG /OPT:REF /OPT:ICF /INCREMENTAL:NO")
 
     # Speed up this to object-level, Suppress type conversion warnings, suppress
     # POSIX function warnings, suppress warnings about DLL-exported functions, and
@@ -152,8 +160,9 @@ if(MSVC OR BUILD_MSVC)
     set(CMAKE_STATIC_LINKER_FLAGS "${CMAKE_STATIC_LINKER_FLAGS} /ignore:4286,4217")
 
     set(CMAKE_WINDOWS_EXPORT_ALL_SYMBOLS ON)
-    include_directories(vcpkg/installed/${VCPKG_TARGET_TRIPLET}/include)
-    link_directories(vcpkg/installed/${VCPKG_TARGET_TRIPLET}/lib)
+    include_directories(windows/deps/output/include)
+    link_directories(windows/deps/output/lib)
+    link_directories(windows/deps/output/bin)
 endif()
 
 if((NOT DEFINED ENV{CI}) AND NOT DEFINED ANDROID)
@@ -292,7 +301,8 @@ add_subdirectory(plugins)
 if((NOT ANDROID) AND ENABLE_INSTALL)
     install(DIRECTORY ${CMAKE_SOURCE_DIR}/resources DESTINATION share/satdump)
     install(FILES ${CMAKE_SOURCE_DIR}/satdump_cfg.json DESTINATION share/satdump)
-    install(FILES ${CMAKE_SOURCE_DIR}/icon.png DESTINATION share/satdump)
+    install(FILES ${CMAKE_SOURCE_DIR}/satdump.svg DESTINATION share/icons/hicolor/scalable/apps)
+    install(FILES ${CMAKE_SOURCE_DIR}/satdump.png DESTINATION share/icons/hicolor/256x256/apps)
     configure_file(${CMAKE_SOURCE_DIR}/satdump.desktop ${CMAKE_CURRENT_BINARY_DIR}/satdump.desktop @ONLY)
 
     if(${CMAKE_SYSTEM_NAME} MATCHES "Linux")
@@ -309,13 +319,13 @@ if((NOT ANDROID) AND ENABLE_INSTALL)
     set(CPACK_PACKAGE_VENDOR "SatDump")
     set(CPACK_PACKAGE_CONTACT "Aang23")
 
-    set(CPACK_DEBIAN_PACKAGE_DEPENDS "libfftw3-bin, libvolk-bin | libvolk2-bin, libpng16-16, libnng1, librtlsdr0 | librtlsdr2, libhackrf0, libairspy0, libairspyhf1, libglfw3 | libglfw3-wayland, libzstd1, libjemalloc2 | libjemalloc1, libportaudiocpp0, libhdf5-hl-100t64 | libhdf5-hl-100 | libhdf5-103 | libhdf5-100, libdbus-1-dev")
-    set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "libomp5-14, ocl-icd-libopencl1, intel-opencl-icd, mesa-opencl-icd")
+    set(CPACK_DEBIAN_PACKAGE_DEPENDS "libfftw3-bin, libvolk-bin | libvolk2-bin, libpng16-16, libnng1, librtlsdr0 | librtlsdr2, libhackrf0, libairspy0, libairspyhf1, libglfw3 | libglfw3-wayland, libzstd1, libjemalloc2 | libjemalloc1, libportaudiocpp0, libhdf5-hl-100t64 | libhdf5-hl-100 | libhdf5-103 | libhdf5-100 | libhdf5-310, libdbus-1-dev, libsqlite3-0, libxrandr2, libuhd4.1.0 | libuhd4.6.0 | libuhd4.8.0 | libuhd4.9.0")
+    set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "libomp5, ocl-icd-libopencl1, intel-opencl-icd, mesa-opencl-icd")
 
     set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE")
     set(CPACK_RESOURCE_FILE_README "${CMAKE_CURRENT_SOURCE_DIR}/README.md")
 
-    if(MSVC OR BUILD_MSVC)
+    if(MSVC)
         set(CPACK_PACKAGING_INSTALL_PREFIX "/")
     else()
         set(CPACK_PACKAGING_INSTALL_PREFIX "/usr")
@@ -326,7 +336,7 @@ if((NOT ANDROID) AND ENABLE_INSTALL)
     #set(CPACK_PACKAGE_VERSION_PATCH ${PROJECT_VERSION_PATCH})
     set(CPACK_PACKAGE_VERSION ${SATDUMP_VERSION})
 
-    if(MSVC OR BUILD_MSVC)
+    if(MSVC)
         # Customize NSIS template
         file(READ "${CMAKE_ROOT}/Modules/Internal/CPack/NSIS.template.in" NSIS_template)
         set(CREATE_ICONS_REPLACE "  SetOutPath \"$INSTDIR\\bin\"\n@CPACK_NSIS_CREATE_ICONS@\n@CPACK_NSIS_CREATE_ICONS_EXTRA@\n  SetOutPath \"$INSTDIR\"")
@@ -370,7 +380,7 @@ if((NOT ANDROID) AND ENABLE_INSTALL)
             POST_EXCLUDE_REGEXES
             ".*system32/.*\\.dll"
             DIRECTORIES
-            "${PROJECT_SOURCE_DIR}/vcpkg/installed/${VCPKG_TARGET_TRIPLET}/bin"
+            "${PROJECT_SOURCE_DIR}/windows/deps/output/bin"
         )
     else()
         set(CPACK_GENERATOR DEB)

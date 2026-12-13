@@ -9,16 +9,36 @@
       "name": "Urban False Color",
       "expression": "sm=(m11, sun_angle, 0.000000, 8.000000);sm*(chm11) + (1-sm)*(1-chm15), sm*(chm10) + (1-sm)*(1-chm15), sm*(chm5) + (1-sm)*(1-chm15)",
       "image": {
-        "individual_equalize": true
+        "individual_equalize": true,
+        "filters": [
+          [
+            "equalize",
+            {
+              "per_channel": true
+            }
+          ]
+        ]
       },
       "description": "descriptions/ShortwaveIRFC.md"
     },
     {
       "name": "Night Microphysics",
-      "expression": "chi5-chi4,chi4-chi3),chi4",
+      "expression": "chi5-chi4,chi4-chi3,chi4",
       "image": {
         "individual_equalize": true,
-        "white_balance": true
+        "white_balance": true,
+        "filters": [
+          [
+            "equalize",
+            {
+              "per_channel": true
+            }
+          ],
+          [
+            "white_balance",
+            null
+          ]
+        ]
       },
       "description": "descriptions/NightMicro.md"
     },
@@ -26,7 +46,15 @@
       "name": "Day Microphysics",
       "expression": "sm=(i1, sun_angle, 0.000000, 8.000000);sm*(chi1) + (1-sm)*(1-chi5), sm*(chi3^2.5) + (1-sm)*(1-chi5), sm*(chi4) + (1-sm)*(1-chi5)",
       "image": {
-        "individual_equalize": true
+        "individual_equalize": true,
+        "filters": [
+          [
+            "equalize",
+            {
+              "per_channel": true
+            }
+          ]
+        ]
       },
       "description": "descriptions/DayMicro.md"
     },
@@ -35,7 +63,19 @@
       "expression": "sm=(m10, sun_angle, 0.000000, 8.000000);sm*(chm10) + (1-sm)*(1-chm15), sm*(chm7) + (1-sm)*(1-chm15), sm*(chm3) + (1-sm)*(1-chm15)",
       "image": {
         "equalize": true,
-        "white_balance": true
+        "white_balance": true,
+        "filters": [
+          [
+            "equalize",
+            {
+              "per_channel": false
+            }
+          ],
+          [
+            "white_balance",
+            null
+          ]
+        ]
       },
       "description": "descriptions/Agriculture.md"
     },
@@ -44,7 +84,19 @@
       "expression": "sm=(m11, sun_angle, 0.000000, 8.000000);sm*(chm11) + (1-sm)*(1-chm15), sm*(chm10) + (1-sm)*(1-chm15), sm*(chm3) + (1-sm)*(1-chm15)",
       "image": {
         "individual_equalize": true,
-        "white_balance": true
+        "white_balance": true,
+        "filters": [
+          [
+            "equalize",
+            {
+              "per_channel": true
+            }
+          ],
+          [
+            "white_balance",
+            null
+          ]
+        ]
       },
       "description": "descriptions/Geology.md"
     },
@@ -52,7 +104,15 @@
       "name": "Bathymetric",
       "expression": "sm=(m5, sun_angle, 0.000000, 8.000000);sm*(chm5) + (1-sm)*(1-chm15), sm*(chm4) + (1-sm)*(1-chm15), sm*(chm1) + (1-sm)*(1-chm15)",
       "image": {
-        "equalize": true
+        "equalize": true,
+        "filters": [
+          [
+            "equalize",
+            {
+              "per_channel": false
+            }
+          ]
+        ]
       },
       "description": "descriptions/Bathymetric.md"
     },
@@ -60,7 +120,15 @@
       "name": "Cloud Type RGB",
       "expression": "sm=(m9, sun_angle, 0.000000, 8.000000);sm*(chm9^1.5) + (1-sm)*(1-chm15), sm*(chm5^0.75) + (1-sm)*(1-chm15), sm*(chm10) + (1-sm)*(1-chm15)",
       "image": {
-        "individual_equalize": true
+        "individual_equalize": true,
+        "filters": [
+          [
+            "equalize",
+            {
+              "per_channel": true
+            }
+          ]
+        ]
       },
       "description": "descriptions/CloudType.md"
     },
@@ -68,7 +136,15 @@
       "name": "Cloud Phase RGB",
       "expression": "sm=(m10, sun_angle, 0.000000, 8.000000);sm*(chm10) + (1-sm)*(1-chm15), sm*(chm11) + (1-sm)*(1-chm15), sm*(chm5) + (1-sm)*(1-chm15)",
       "image": {
-        "individual_equalize": true
+        "individual_equalize": true,
+        "filters": [
+          [
+            "equalize",
+            {
+              "per_channel": true
+            }
+          ]
+        ]
       },
       "description": "descriptions/CloudPhase.md"
     },
@@ -76,7 +152,15 @@
       "name": "Dust-Ash RGB",
       "expression": "chm16-chm15, chm15-chm14, chm15",
       "image": {
-        "individual_equalize": true
+        "individual_equalize": true,
+        "filters": [
+          [
+            "equalize",
+            {
+              "per_channel": true
+            }
+          ]
+        ]
       },
       "description": "descriptions/DustAshRGB.md"
     },
@@ -84,7 +168,13 @@
       "name": "Fire Temperature RGB",
       "expression": "chm12, chm11, chm10",
       "image": {
-        "white_balance": true
+        "white_balance": true,
+        "filters": [
+          [
+            "white_balance",
+            null
+          ]
+        ]
       },
       "description": "descriptions/FireTempRGB.md"
     },
@@ -96,7 +186,15 @@
       "name": "Panchromatic",
       "expression": "chdnb",
       "image": {
-        "equalize": true
+        "equalize": true,
+        "filters": [
+          [
+            "equalize",
+            {
+              "per_channel": false
+            }
+          ]
+        ]
       },
       "description": "descriptions/Panchromatic.md"
     },
@@ -105,7 +203,15 @@
       "expression": "ref_channel=i5;1-chi5, 1-chi5, 1-chi5, chi5>0",
       "image": {
         "individual_equalize": true,
-        "processing_version": 2
+        "processing_version": 2,
+        "filters": [
+          [
+            "equalize",
+            {
+              "per_channel": true
+            }
+          ]
+        ]
       },
       "description": "descriptions/VIIRS-i5_ir.md",
       "recipe": {
@@ -141,7 +247,19 @@
       "image": {
         "individual_equalize": true,
         "invert": true,
-        "processing_version": 2
+        "processing_version": 2,
+        "filters": [
+          [
+            "equalize",
+            {
+              "per_channel": true
+            }
+          ],
+          [
+            "invert",
+            null
+          ]
+        ]
       },
       "description": "descriptions/VIIRS-ir_false_color.md",
       "recipe": {
@@ -179,7 +297,15 @@
       "expression": "ref_channel=i2;solar=(i2, sun_angle, -90, 90);chi2, chi1, chm4, chi2>0 && chi1>0 && chm4>0 && (solar>0.5)",
       "image": {
         "individual_equalize": true,
-        "processing_version": 2
+        "processing_version": 2,
+        "filters": [
+          [
+            "equalize",
+            {
+              "per_channel": true
+            }
+          ]
+        ]
       },
       "description": "descriptions/VIIRS-cir.md",
       "recipe": {
@@ -221,7 +347,15 @@
       "expression": "ref_channel=m9;solar=(m9, sun_angle, -90, 90);chm9, chm9, chm9, chm9>0 && (solar>0.5)",
       "image": {
         "equalize": true,
-        "processing_version": 2
+        "processing_version": 2,
+        "filters": [
+          [
+            "equalize",
+            {
+              "per_channel": false
+            }
+          ]
+        ]
       },
       "description": "descriptions/VIIRS-cirrus.md",
       "recipe": {
@@ -256,7 +390,15 @@
       "name": "AVHRR 221 False Color",
       "expression": "sm=(i2, sun_angle, 0.000000, 8.000000);sm*(chi2) + (1-sm)*(1-chi5), sm*(chi2) + (1-sm)*(1-chi5), sm*(chi1) + (1-sm)*(1-chi5)",
       "image": {
-        "equalize": true
+        "equalize": true,
+        "filters": [
+          [
+            "equalize",
+            {
+              "per_channel": false
+            }
+          ]
+        ]
       },
       "description": "descriptions/221.md"
     },
@@ -264,7 +406,15 @@
       "name": "AVHRR 3a21 False Color",
       "expression": "sm=(i3, sun_angle, 0.000000, 8.000000);sm*(chi3) + (1-sm)*(1-chi5), sm*(chi2) + (1-sm)*(1-chi5), sm*(chi1) + (1-sm)*(1-chi5)",
       "image": {
-        "equalize": true
+        "equalize": true,
+        "filters": [
+          [
+            "equalize",
+            {
+              "per_channel": false
+            }
+          ]
+        ]
       },
       "description": "descriptions/321.md",
       "autogen": true
@@ -273,7 +423,15 @@
       "name": "True Color",
       "expression": "sm=(m5, sun_angle, 0.000000, 8.000000);sm*(chm5) + (1-sm)*(1-chm15), sm*(chm4) + (1-sm)*(1-chm15), sm*(chm3) + (1-sm)*(1-chm15)",
       "image": {
-        "equalize": true
+        "equalize": true,
+        "filters": [
+          [
+            "equalize",
+            {
+              "per_channel": false
+            }
+          ]
+        ]
       },
       "description": "descriptions/TrueColor.md"
     },
@@ -283,7 +441,7 @@
     },
     {
       "name": "DNB Night Arctic FC",
-      "expression": "lut=lut(lut/generic/arctic.png);dnb =chdnb * 46 - 0.5;lut(dnb, 0, 0),lut(dnb, 0, 1),lut(dnb, 0, 2)",
+      "expression": "lut=lut(lut/generic/arctic.png);dnb = chdnb * 46 - 0.5;lut(dnb, 0, 0),lut(dnb, 0, 1),lut(dnb, 0, 2)",
       "description": "descriptions/VIIRSDNB_ArcticFC.md"
     },
     {
@@ -292,7 +450,13 @@
       "image": {
         "processing_version": 2,
         "white_balance": true,
-        "white_balance_percentile": 2
+        "white_balance_percentile": 2,
+        "filters": [
+          [
+            "white_balance",
+            null
+          ]
+        ]
       },
       "recipe": {
         "id": "viirs_dnb_day",

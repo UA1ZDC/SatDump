@@ -104,13 +104,13 @@ namespace satdump
 
         void Image::draw_line(int x0, int y0, int x1, int y1, std::vector<double> color)
         {
-            if (x0 < 0 || x0 >= (int)d_width)
+            if (x0 < 0 || x0 > (int)d_width)
                 return;
-            if (x1 < 0 || x1 >= (int)d_width)
+            if (x1 < 0 || x1 > (int)d_width)
                 return;
-            if (y0 < 0 || y0 >= (int)d_height)
+            if (y0 < 0 || y0 > (int)d_height)
                 return;
-            if (y1 < 0 || y1 >= (int)d_height)
+            if (y1 < 0 || y1 > (int)d_height)
                 return;
 
             int dx = abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
@@ -181,6 +181,12 @@ namespace satdump
                     // pixel coverage is determined by fractional
                     // part of y co-ordinate
 
+                    if (x < 0 || x >= d_width || (floor(intersectY) - 1) < 0 || floor(intersectY) >= d_height)
+                    {
+                        intersectY += gradient;
+                        continue;
+                    }
+
                     auto rcolor1 = get_pixel_color(x, floor(intersectY));
                     auto rcolor2 = get_pixel_color(x, floor(intersectY) - 1);
 
@@ -194,6 +200,7 @@ namespace satdump
 
                     draw_pixel(floor(intersectY), x, color_l1);
                     draw_pixel(floor(intersectY) - 1, x, color_l2);
+
                     intersectY += gradient;
                 }
             }
@@ -204,6 +211,12 @@ namespace satdump
                 {
                     // pixel coverage is determined by fractional
                     // part of y co-ordinate
+
+                    if (x < 0 || x >= d_width || (floor(intersectY) - 1) < 0 || floor(intersectY) >= d_height)
+                    {
+                        intersectY += gradient;
+                        continue;
+                    }
 
                     auto rcolor1 = get_pixel_color(x, floor(intersectY));
                     auto rcolor2 = get_pixel_color(x, floor(intersectY) - 1);
@@ -218,6 +231,7 @@ namespace satdump
 
                     draw_pixel(x, floor(intersectY), color_l1);
                     draw_pixel(x, floor(intersectY) - 1, color_l2);
+
                     intersectY += gradient;
                 }
             }

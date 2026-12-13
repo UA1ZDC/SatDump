@@ -24,7 +24,11 @@ namespace satdump
             available_presets.push_back(loadJsonFile(resources::getResourcePath("pipeline_cfgs/AVHRR_MCIR_Sample.json")));
         }
 
-        DatasetProductHandler::~DatasetProductHandler() {}
+        DatasetProductHandler::~DatasetProductHandler()
+        {
+            if (async_thread.joinable())
+                async_thread.join();
+        }
 
         void DatasetProductHandler::drawMenu() {}
 
@@ -32,7 +36,7 @@ namespace satdump
         {
             ImGui::BeginTabBar("##datasetproducttabbar");
 
-            bool proc_now = is_processing;
+            bool proc_now = get_is_processing();
 
             if (ImGui::BeginTabItem("Presets"))
             {
@@ -60,12 +64,12 @@ namespace satdump
                 if (processor)
                     processor->renderParams();
 
-                if (ImGui::Button("Generate"))
+                if (processor && ImGui::Button("Generate"))
                     asyncProcess();
 
                 if (processor)
                     ImGui::SameLine();
-                if (ImGui::Button("Get JSON"))
+                if (processor && ImGui::Button("Get JSON"))
                 {
                     std::string str = processor->getCfg().dump(4);
                     ImGui::SetClipboardText(str.c_str());

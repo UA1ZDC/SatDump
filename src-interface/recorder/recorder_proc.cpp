@@ -286,11 +286,11 @@ namespace satdump
 #endif
     }
 
-    void RecorderApplication::try_init_tracking_widget()
+    void RecorderApplication::try_init_tracking_widget(nlohmann::json cli_set)
     {
         if (tracking_widget == nullptr)
         {
-            tracking_widget = new TrackingWidget();
+            tracking_widget = new TrackingWidget(cli_set);
 
             tracking_widget->aos_callback = [this](AutoTrackCfg autotrack_cfg, SatellitePass, TrackedObject obj)
             {
@@ -315,7 +315,7 @@ namespace satdump
                         {
                             std::string id = std::to_string(obj.norad) + "_" + std::to_string(dl.frequency) + "_live";
                             std::string name = std::to_string(obj.norad);
-                            std::optional<TLE> this_tle = satdump::db_tle->get_from_norad(obj.norad);
+                            std::optional<TLE> this_tle = satdump::db_keplers->get_from_norad(obj.norad);
                             if (this_tle.has_value())
                                 name = this_tle->name;
                             name += " - " + format_notated(dl.frequency, "Hz");
@@ -326,7 +326,7 @@ namespace satdump
                         {
                             std::string id = std::to_string(obj.norad) + "_" + std::to_string(dl.frequency) + "_record";
                             std::string name = std::to_string(obj.norad);
-                            std::optional<TLE> this_tle = satdump::db_tle->get_from_norad(obj.norad);
+                            std::optional<TLE> this_tle = satdump::db_keplers->get_from_norad(obj.norad);
                             if (this_tle.has_value())
                                 name = this_tle->name;
                             name += " - " + format_notated(dl.frequency, "Hz");
