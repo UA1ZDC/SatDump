@@ -19,7 +19,7 @@
 #include "common/tracking/tle.h"
 #include "core/resources.h"
 #include "nlohmann/json_utils.h"
-#include "init.h" // satdump::db_tle (TLE registry)
+#include "init.h" // satdump::db_keplers (TLE registry)
 
 namespace elektro_arktika
 {
@@ -175,8 +175,8 @@ namespace elektro_arktika
             if (!msugs_sat_known)
                 logger->warn("MSU-GS: unknown satellite_number=%d -> no geo-referencing. mappi must pass it.", sat_num);
             std::optional<satdump::TLE> msugs_tle;
-            if (msugs_norad != 0 && satdump::db_tle)
-                msugs_tle = satdump::db_tle->get_from_norad_time(msugs_norad, dataset.timestamp);
+            if (msugs_norad != 0 && satdump::db_keplers)
+                msugs_tle = satdump::db_keplers->get_from_norad_time(msugs_norad, dataset.timestamp);
             const std::string msugs_proj_res = "projections_settings/elektro_l3_msugs_vis2.json";
             const bool msugs_can_project = msugs_tle.has_value() && resources::resourceExists(msugs_proj_res);
             if (!msugs_can_project)
