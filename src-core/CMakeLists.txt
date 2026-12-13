@@ -326,3 +326,10 @@ endif()
 
 install(DIRECTORY . DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/satdump FILES_MATCHING PATTERN "*.h")
 install(DIRECTORY . DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/satdump FILES_MATCHING PATTERN "*.hpp")
+
+# libpredict is C. Match its separate rounding in the C++ observation transform,
+# even with -march=native on an FMA-capable host.
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang" AND NOT MSVC)
+    set_property(SOURCE ${PROJECT_SOURCE_DIR}/src-core/common/tracking/obj_tracker/coord_system_rotator.cpp
+                 APPEND PROPERTY COMPILE_OPTIONS -ffp-contract=off)
+endif()

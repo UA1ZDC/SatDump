@@ -42,3 +42,10 @@ if(UNIX AND NOT APPLE)
     target_link_libraries(satdump-anglespeed-handler-test PRIVATE satdump_core util)
     add_test(NAME anglespeed-handler COMMAND satdump-anglespeed-handler-test)
 endif()
+
+# libpredict is C. Match its separate rounding in the C++ observation transform,
+# even with -march=native on an FMA-capable host.
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang" AND NOT MSVC)
+    set_property(SOURCE ${PROJECT_SOURCE_DIR}/src-core/common/tracking/obj_tracker/coord_system_rotator.cpp
+                 APPEND PROPERTY COMPILE_OPTIONS -ffp-contract=off)
+endif()
