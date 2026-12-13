@@ -58,23 +58,10 @@ namespace satdump
     public: // Legacy
         std::optional<TLE> get_from_norad(int norad)
         {
-            KeplerData kep;
-            if (getKepler(kep, norad))
-                return keplerToTle(kep);
-            else
-                return {};
+            return get_from_norad_time(norad, -1);
         }
 
-        std::optional<TLE> get_from_norad_time(int norad, time_t timestamp)
-        {
-            // TODOTLE Space-track
-
-            KeplerData kep;
-            if (getKepler(kep, norad, timestamp))
-                return keplerToTle(kep);
-            else
-                return {};
-        }
+        std::optional<TLE> get_from_norad_time(int norad, time_t timestamp);
 
     private:
         std::vector<TLE> get_all_tles()
