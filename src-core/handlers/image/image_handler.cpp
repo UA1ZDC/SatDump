@@ -520,10 +520,7 @@ namespace satdump
 
             try
             {
-                if (p.contains("filters"))
-                    active_filters = p["filters"];
-                else
-                    active_filters.clear();
+                active_filters = readActiveFilters(p);
             }
             catch (std::exception &e)
             {

@@ -31,7 +31,7 @@ namespace satdump
             return attempt;
         }
 
-        void white_balance(Image &img, float percentileValue)
+        void white_balance(Image &img, float percentileValue, bool respect_alpha)
         {
             const float maxVal = img.maxval();
             const size_t d_height = img.height();
@@ -39,21 +39,26 @@ namespace satdump
 
             int *sorted_array = new int[d_height * d_width];
 
-            for (int c = 0; c < img.channels(); c++)
+            const bool masked = respect_alpha && img.channels() == 4;
+            for (int c = 0; c < (masked ? 3 : img.channels()); c++)
             {
-                // Load the whole image band into our array
+                size_t count = 0;
                 for (size_t i = 0; i < d_height * d_width; i++)
-                    sorted_array[i] = img.get(c, i);
+                    if (!masked || img.get(3, i) != 0)
+                        sorted_array[count++] = img.get(c, i);
+                if (count == 0)
+                    continue;
 
-                // Sort it
-                std::sort(&sorted_array[0], &sorted_array[d_width * d_height]);
-
-                // Get percentiles
-                int percentile1 = percentile(sorted_array, d_width * d_height, percentileValue);
-                int percentile2 = percentile(sorted_array, d_width * d_height, 100.0f - percentileValue);
+                std::sort(sorted_array, sorted_array + count);
+                int percentile1 = percentile(sorted_array, count, percentileValue);
+                int percentile2 = percentile(sorted_array, count, 100.0f - percentileValue);
+                if (percentile2 <= percentile1)
+                    continue;
 
                 for (size_t i = 0; i < d_width * d_height; i++)
                 {
+                    if (masked && img.get(3, i) == 0)
+                        continue;
                     long balanced = (img.get(c, i) - percentile1) * maxVal / (percentile2 - percentile1);
                     if (balanced < 0)
                         balanced = 0;
@@ -64,6 +69,11 @@ namespace satdump
             }
 
             delete[] sorted_array;
+        }
+
+        void white_balance(Image &img, float percentileValue)
+        {
+            white_balance(img, percentileValue, false);
         }
 
         void median_blur(Image &img)

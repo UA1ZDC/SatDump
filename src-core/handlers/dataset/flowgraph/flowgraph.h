@@ -202,6 +202,9 @@ namespace satdump
 
             for (auto &n : j["nodes"].items())
             {
+                // getJSON indexes by ID. Deleted nodes leave empty array entries.
+                if (n.value().is_null())
+                    continue;
                 try
                 {
                     const auto id = n.value().at("int_id").get<std::string>();

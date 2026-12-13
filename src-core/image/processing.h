@@ -17,6 +17,7 @@ namespace satdump
          * @param percentileValue percentile to balance to
          */
         void white_balance(Image &img, float percentileValue = 0.05f);
+        void white_balance(Image &img, float percentileValue, bool respect_alpha);
 
         /**
          * @brief Median blur. Somewhat equivalent to Gimp's with

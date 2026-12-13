@@ -8,6 +8,7 @@
 #include "../processing_handler.h"
 
 #include "common/widgets/image_view.h"
+#include "handlers/image/active_filter.h"
 #include "handlers/image/image_filter.h"
 #include "image/meta.h"
 
@@ -19,17 +20,6 @@ namespace satdump
 {
     namespace handlers
     {
-        // TODOREWORK
-        struct ActiveFilter
-        {
-            nlohmann::json cfg;
-            bool enabled = true;
-            float progress = 0;
-        };
-
-        inline void to_json(nlohmann::json &j, const ActiveFilter &v) { j = v.cfg; }
-        inline void from_json(const nlohmann::json &j, ActiveFilter &v) { v.cfg = j; }
-
         /**
          * @brief The main standard ImageHandler.
          *

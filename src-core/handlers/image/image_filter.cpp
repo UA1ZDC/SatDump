@@ -174,7 +174,17 @@ namespace satdump
 
             filters.insert({"normalize", {_("Normalize"), [](image::Image &img, nlohmann::json, float *) { image::normalize(img); }}});
 
-            filters.insert({"white_balance", {_("White Balance"), [](image::Image &img, nlohmann::json, float *) { image::white_balance(img); }}});
+            filters.insert({"white_balance",
+                            {_("White Balance"), [](image::Image &img, nlohmann::json cfg, float *)
+                             {
+                                 if (cfg.contains("white_balance_percentile") && cfg["white_balance_percentile"].is_number())
+                                 {
+                                     const float p = cfg["white_balance_percentile"];
+                                     if (p >= 0 && p < 50)
+                                         return image::white_balance(img, p, true);
+                                 }
+                                 image::white_balance(img);
+                             }}});
 
             filters.insert({"invert", {_("Invert"), [](image::Image &img, nlohmann::json, float *) { image::linear_invert(img); }}});
 
