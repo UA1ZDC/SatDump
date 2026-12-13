@@ -27,9 +27,9 @@ namespace rotator
 
         const unsigned int crc = (0x100u - static_cast<unsigned int>(sum)) & 0xFFu;
 
-        std::stringstream ss;
-        ss << std::uppercase << std::hex << std::setfill('0') << std::setw(2) << crc;
-        return ss.str();
+        // The wire LRC is always two ASCII digits, even under a grouped numeric locale.
+        constexpr char hex[] = "0123456789ABCDEF";
+        return {hex[crc >> 4], hex[crc & 0x0F]};
     }
 
     std::string anglespeed_format_angle(float angle)
