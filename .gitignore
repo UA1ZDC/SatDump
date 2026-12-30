@@ -21,3 +21,10 @@ deps/
 src-core/satdump_varst.cpp
 windows/deps
 plugins/external
+# Developer snapshots and rejected patches belong outside the source tree.
+*.bak.pre-*
+*.bak.dbg
+*.attempt*-REVERTED
+*.orig
+*.rej
+/satdump_cfg.json.bak.mappi-overlay
