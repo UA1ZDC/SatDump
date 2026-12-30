@@ -59,7 +59,26 @@ namespace fengyun3
                 }
             }
 
-            calib_scans.push_back(cs);
+            // Preserve robust OBC summaries separately; do not extend the calibrated
+            // 250 m band list or assume a mapping between 1 km slots and NSMC bands.
+            auto sector = [&](int k, std::vector<uint16_t> &dn2, std::vector<uint8_t> &count) {
+                const int n = m[k] / 4;
+                auto p = repacked_calib + offs[k] + ch_cnt_250 * 40 * m[k];
+                for (int j = 0; j < ch_cnt_1000 * 10; ++j, p += n)
+                {
+                    tmp.clear();
+                    for (int i = 0; i < n; ++i)
+                        if (p[i] > 0 && p[i] < 4095)
+                            tmp.push_back(p[i]);
+                    std::sort(tmp.begin(), tmp.end());
+                    size_t size = tmp.size();
+                    count.push_back(uint8_t(size));
+                    dn2.push_back(size ? tmp[(size - 1) / 2] + tmp[size / 2] : 0);
+                }
+            };
+            sector(0, cs.sv1_x2, cs.sv1_count);
+            sector(2, cs.bb1_x2, cs.bb1_count);
+            calib_scans.push_back(std::move(cs));
         }
 
         MERSIReader::~MERSIReader()

@@ -29,7 +29,8 @@ namespace fengyun3
     {
         // Attach the on-board (SV/BB) thermal calibration of the MERSI 250 m IR bands,
         // with coefficients from resources/calibration/MERSI.json[sat].
-        static void attach_mersi_calibration(satdump::products::ImageProduct &prod, mersi::MERSIReader &reader, const std::string &sat)
+        static void attach_mersi_calibration(satdump::products::ImageProduct &prod, mersi::MERSIReader &reader, const std::string &sat,
+                                             bool bowtie, bool histmatch)
         {
             try
             {
@@ -61,6 +62,9 @@ namespace fengyun3
                 cfg["tbb_half_window"] = t.value("tbb_half_window", 20);
                 cfg["row_block_offset"] = 1;
                 cfg["ir_channels"] = t["ir_channels"];
+                cfg["obc_1km"] = {{"version", 1}, {"slots", reader.ch_cnt_1000}, {"detectors", 10},
+                                  {"sv_samples", 3 * reader.calib_a / 4}, {"bb_samples", reader.calib_a / 4},
+                                  {"bowtie", bowtie}, {"histmatch", histmatch}};
                 nlohmann::json scans = nlohmann::json::array();
                 for (auto &cs : reader.calib_scans)
                 {
@@ -71,6 +75,10 @@ namespace fengyun3
                     s["sv"] = cs.sv;
                     s["bb"] = cs.bb;
                     s["voc"] = cs.voc;
+                    s["sv1_x2"] = cs.sv1_x2;
+                    s["bb1_x2"] = cs.bb1_x2;
+                    s["sv1_count"] = cs.sv1_count;
+                    s["bb1_count"] = cs.bb1_count;
                     scans.push_back(s);
                 }
                 cfg["scans"] = scans;
@@ -758,7 +766,7 @@ namespace fengyun3
                 }
 
                 // mersi2_reader.getChannel(-1).save_img(directory + "/calib");
-                attach_mersi_calibration(mersi2_products, mersi2_reader, "fy3d");
+                attach_mersi_calibration(mersi2_products, mersi2_reader, "fy3d", d_mersi_bowtie, d_mersi_histmatch);
 
                 mersi2_status = SAVING;
 
@@ -866,7 +874,7 @@ namespace fengyun3
                 }
 
                 // mersill_reader.getChannel(-1).save_img(directory + "/calib");
-                attach_mersi_calibration(mersill_products, mersill_reader, "fy3e");
+                attach_mersi_calibration(mersill_products, mersill_reader, "fy3e", d_mersi_bowtie, d_mersi_histmatch);
 
                 mersill_status = SAVING;
 

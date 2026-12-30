@@ -52,6 +52,9 @@ namespace fengyun3
                 std::vector<float> sv; // [ir channel][detector] medians
                 std::vector<float> bb;
                 std::vector<float> voc;
+                // Physical 1 km slots, then 10 detectors; invalid medians have code zero.
+                std::vector<uint16_t> sv1_x2, bb1_x2;
+                std::vector<uint8_t> sv1_count, bb1_count;
             };
             std::vector<CalibScan> calib_scans;
 
