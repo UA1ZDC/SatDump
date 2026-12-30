@@ -7,6 +7,11 @@
 #include "core/opencl.h"
 #include <chrono>
 #include <cmath>
+#include <array>
+#ifdef SATDUMP_MAPPI_GPU_GATE
+#include "gpugate.h"
+#include <cstdlib>
+#endif
 #include "utils/stats.h"
 
 #include "common/geodetic/geodetic_coordinates.h"
@@ -286,6 +291,78 @@ namespace satdump
         }
 
 #ifdef USE_OPENCL
+        namespace
+        {
+#ifdef SATDUMP_MAPPI_GPU_GATE
+            // SmartWarp calls warp once for each independent TPS segment.
+            // Never reserve the GPU across CPU stitching, image I/O or the next segment.
+            std::optional<mappi::fastdsp::GpuGate::Lease> enterWarpSegment()
+            {
+                const char *path = std::getenv("MAPPI_GPU_GATE_DIR");
+                if (!path || !*path)
+                    return std::nullopt;
+                if (*path != '/')
+                    throw std::runtime_error("MAPPI_GPU_GATE_DIR must be absolute");
+                using Gate = mappi::fastdsp::GpuGate;
+                Gate gate(path);
+                const auto begin = std::chrono::steady_clock::now();
+                auto lease = gate.acquireBackground(Gate::Timeout::zero());
+                if (!lease)
+                {
+                    logger->info("MAPPI_GPU_WAIT warp");
+                    do
+                        lease = gate.acquireBackground(Gate::Timeout(250));
+                    while (!lease);
+                }
+                const auto waited = std::chrono::duration_cast<Gate::Timeout>(std::chrono::steady_clock::now() - begin);
+                logger->info("MAPPI_GPU_ENTER warp wait_ms=%d", static_cast<int>(waited.count()));
+                return lease;
+            }
+#endif
+            // On a failed readback or partial allocation, unwind device resources
+            // before relinquishing the segment and trying the CPU fallback.
+            struct WarpResources
+            {
+                explicit WarpResources(cl_context ctx) : context(ctx) {}
+                WarpResources(const WarpResources &) = delete;
+                WarpResources &operator=(const WarpResources &) = delete;
+                cl_context context;
+                std::array<cl_mem, 10> buffers{};
+                size_t used = 0;
+                cl_command_queue queue = nullptr;
+                cl_kernel kernel = nullptr;
+                bool pending = false;
+
+                static void check(cl_int status, const char *stage)
+                {
+                    if (status != CL_SUCCESS)
+                        throw satdump_exception(std::string(stage) + " failed: " + std::to_string(status));
+                }
+
+                cl_mem allocate(size_t size)
+                {
+                    cl_int status = 0;
+                    auto &buffer = buffers.at(used++);
+                    buffer = clCreateBuffer(context, CL_MEM_READ_WRITE, size, nullptr, &status);
+                    check(status, "clCreateBuffer");
+                    return buffer;
+                }
+
+                ~WarpResources()
+                {
+                    if (pending && queue)
+                        clFinish(queue);
+                    if (kernel)
+                        clReleaseKernel(kernel);
+                    for (auto buffer : buffers)
+                        if (buffer)
+                            clReleaseMemObject(buffer);
+                    if (queue)
+                        clReleaseCommandQueue(queue);
+                }
+            };
+        }
+
         void ImageWarper::warpOnGPU_fp64(WarpResult &result)
         {
             // Build GPU Kernel
@@ -298,22 +375,19 @@ namespace satdump
             // Now, run the actual OpenCL Kernel
             auto gpu_start = std::chrono::system_clock::now();
             {
+                WarpResources resources(context);
                 // Images
-                cl_mem buffer_map = clCreateBuffer(context, CL_MEM_READ_WRITE, sizeof(uint16_t) * result.output_image.size(), NULL, &err);
-                if (err != CL_SUCCESS)
-                    throw satdump_exception("Couldn't load buffer_map! Code " + std::to_string(err));
-                cl_mem buffer_img = clCreateBuffer(context, CL_MEM_READ_WRITE, sizeof(uint16_t) * op.input_image->size(), NULL, &err);
-                if (err != CL_SUCCESS)
-                    throw satdump_exception("Couldn't load buffer_img! Code " + std::to_string(err));
+                cl_mem buffer_map = resources.allocate(sizeof(uint16_t) * result.output_image.size());
+                cl_mem buffer_img = resources.allocate(sizeof(uint16_t) * op.input_image->size());
 
                 // TPS Stuff
-                cl_mem buffer_tps_npoints = clCreateBuffer(context, CL_MEM_READ_WRITE, sizeof(int), NULL, &err);
-                cl_mem buffer_tps_x = clCreateBuffer(context, CL_MEM_READ_WRITE, sizeof(double) * tps->_nof_points, NULL, &err);
-                cl_mem buffer_tps_y = clCreateBuffer(context, CL_MEM_READ_WRITE, sizeof(double) * tps->_nof_points, NULL, &err);
-                cl_mem buffer_tps_coefs1 = clCreateBuffer(context, CL_MEM_READ_WRITE, sizeof(double) * tps->_nof_eqs, NULL, &err);
-                cl_mem buffer_tps_coefs2 = clCreateBuffer(context, CL_MEM_READ_WRITE, sizeof(double) * tps->_nof_eqs, NULL, &err);
-                cl_mem buffer_tps_xmean = clCreateBuffer(context, CL_MEM_READ_WRITE, sizeof(double), NULL, &err);
-                cl_mem buffer_tps_ymean = clCreateBuffer(context, CL_MEM_READ_WRITE, sizeof(double), NULL, &err);
+                cl_mem buffer_tps_npoints = resources.allocate(sizeof(int));
+                cl_mem buffer_tps_x = resources.allocate(sizeof(double) * tps->_nof_points);
+                cl_mem buffer_tps_y = resources.allocate(sizeof(double) * tps->_nof_points);
+                cl_mem buffer_tps_coefs1 = resources.allocate(sizeof(double) * tps->_nof_eqs);
+                cl_mem buffer_tps_coefs2 = resources.allocate(sizeof(double) * tps->_nof_eqs);
+                cl_mem buffer_tps_xmean = resources.allocate(sizeof(double));
+                cl_mem buffer_tps_ymean = resources.allocate(sizeof(double));
 
                 int img_settings[] = {op.output_width, op.output_height,
                                       (int)op.input_image->width(), (int)op.input_image->height(),
@@ -323,37 +397,38 @@ namespace satdump
                                       crop_set.x_min, crop_set.x_max,
                                       op.shift_lon, op.shift_lat};
 
-                cl_mem buffer_img_settings = clCreateBuffer(context, CL_MEM_READ_WRITE, sizeof(int) * 12, NULL, &err);
+                cl_mem buffer_img_settings = resources.allocate(sizeof(int) * 12);
 
                 // Create an OpenCL queue
-                cl_command_queue queue = clCreateCommandQueue(context, device, 0, &err);
+                cl_command_queue queue = resources.queue = clCreateCommandQueue(context, device, 0, &err);
                 if (err != CL_SUCCESS)
                     throw satdump_exception("Couldn't create OpenCL queue! Code " + std::to_string(err));
 
                 // Write all of buffers to the GPU
-                clEnqueueWriteBuffer(queue, buffer_map, true, 0, sizeof(uint16_t) * result.output_image.size(), result.output_image.raw_data(), 0, NULL, NULL);
-                clEnqueueWriteBuffer(queue, buffer_img, true, 0, sizeof(uint16_t) * op.input_image->size(), op.input_image->raw_data(), 0, NULL, NULL);
-                clEnqueueWriteBuffer(queue, buffer_tps_npoints, true, 0, sizeof(int), &tps->_nof_points, 0, NULL, NULL);
-                clEnqueueWriteBuffer(queue, buffer_tps_x, true, 0, sizeof(double) * tps->_nof_points, tps->x, 0, NULL, NULL);
-                clEnqueueWriteBuffer(queue, buffer_tps_y, true, 0, sizeof(double) * tps->_nof_points, tps->y, 0, NULL, NULL);
-                clEnqueueWriteBuffer(queue, buffer_tps_coefs1, true, 0, sizeof(double) * tps->_nof_eqs, tps->coef[0], 0, NULL, NULL);
-                clEnqueueWriteBuffer(queue, buffer_tps_coefs2, true, 0, sizeof(double) * tps->_nof_eqs, tps->coef[1], 0, NULL, NULL);
-                clEnqueueWriteBuffer(queue, buffer_tps_xmean, true, 0, sizeof(double), &tps->x_mean, 0, NULL, NULL);
-                clEnqueueWriteBuffer(queue, buffer_tps_ymean, true, 0, sizeof(double), &tps->y_mean, 0, NULL, NULL);
-                clEnqueueWriteBuffer(queue, buffer_img_settings, true, 0, sizeof(int) * 12, img_settings, 0, NULL, NULL);
+                WarpResources::check(clEnqueueWriteBuffer(queue, buffer_map, true, 0, sizeof(uint16_t) * result.output_image.size(), result.output_image.raw_data(), 0, NULL, NULL), "clEnqueueWriteBuffer");
+                WarpResources::check(clEnqueueWriteBuffer(queue, buffer_img, true, 0, sizeof(uint16_t) * op.input_image->size(), op.input_image->raw_data(), 0, NULL, NULL), "clEnqueueWriteBuffer");
+                WarpResources::check(clEnqueueWriteBuffer(queue, buffer_tps_npoints, true, 0, sizeof(int), &tps->_nof_points, 0, NULL, NULL), "clEnqueueWriteBuffer");
+                WarpResources::check(clEnqueueWriteBuffer(queue, buffer_tps_x, true, 0, sizeof(double) * tps->_nof_points, tps->x, 0, NULL, NULL), "clEnqueueWriteBuffer");
+                WarpResources::check(clEnqueueWriteBuffer(queue, buffer_tps_y, true, 0, sizeof(double) * tps->_nof_points, tps->y, 0, NULL, NULL), "clEnqueueWriteBuffer");
+                WarpResources::check(clEnqueueWriteBuffer(queue, buffer_tps_coefs1, true, 0, sizeof(double) * tps->_nof_eqs, tps->coef[0], 0, NULL, NULL), "clEnqueueWriteBuffer");
+                WarpResources::check(clEnqueueWriteBuffer(queue, buffer_tps_coefs2, true, 0, sizeof(double) * tps->_nof_eqs, tps->coef[1], 0, NULL, NULL), "clEnqueueWriteBuffer");
+                WarpResources::check(clEnqueueWriteBuffer(queue, buffer_tps_xmean, true, 0, sizeof(double), &tps->x_mean, 0, NULL, NULL), "clEnqueueWriteBuffer");
+                WarpResources::check(clEnqueueWriteBuffer(queue, buffer_tps_ymean, true, 0, sizeof(double), &tps->y_mean, 0, NULL, NULL), "clEnqueueWriteBuffer");
+                WarpResources::check(clEnqueueWriteBuffer(queue, buffer_img_settings, true, 0, sizeof(int) * 12, img_settings, 0, NULL, NULL), "clEnqueueWriteBuffer");
 
                 // Init the kernel
-                cl_kernel warping_kernel = clCreateKernel(warping_program, "warp_image_thin_plate_spline", &err);
-                clSetKernelArg(warping_kernel, 0, sizeof(cl_mem), &buffer_map);
-                clSetKernelArg(warping_kernel, 1, sizeof(cl_mem), &buffer_img);
-                clSetKernelArg(warping_kernel, 2, sizeof(cl_mem), &buffer_tps_npoints);
-                clSetKernelArg(warping_kernel, 3, sizeof(cl_mem), &buffer_tps_x);
-                clSetKernelArg(warping_kernel, 4, sizeof(cl_mem), &buffer_tps_y);
-                clSetKernelArg(warping_kernel, 5, sizeof(cl_mem), &buffer_tps_coefs1);
-                clSetKernelArg(warping_kernel, 6, sizeof(cl_mem), &buffer_tps_coefs2);
-                clSetKernelArg(warping_kernel, 7, sizeof(cl_mem), &buffer_tps_xmean);
-                clSetKernelArg(warping_kernel, 8, sizeof(cl_mem), &buffer_tps_ymean);
-                clSetKernelArg(warping_kernel, 9, sizeof(cl_mem), &buffer_img_settings);
+                cl_kernel warping_kernel = resources.kernel = clCreateKernel(warping_program, "warp_image_thin_plate_spline", &err);
+                WarpResources::check(err, "clCreateKernel");
+                WarpResources::check(clSetKernelArg(warping_kernel, 0, sizeof(cl_mem), &buffer_map), "clSetKernelArg");
+                WarpResources::check(clSetKernelArg(warping_kernel, 1, sizeof(cl_mem), &buffer_img), "clSetKernelArg");
+                WarpResources::check(clSetKernelArg(warping_kernel, 2, sizeof(cl_mem), &buffer_tps_npoints), "clSetKernelArg");
+                WarpResources::check(clSetKernelArg(warping_kernel, 3, sizeof(cl_mem), &buffer_tps_x), "clSetKernelArg");
+                WarpResources::check(clSetKernelArg(warping_kernel, 4, sizeof(cl_mem), &buffer_tps_y), "clSetKernelArg");
+                WarpResources::check(clSetKernelArg(warping_kernel, 5, sizeof(cl_mem), &buffer_tps_coefs1), "clSetKernelArg");
+                WarpResources::check(clSetKernelArg(warping_kernel, 6, sizeof(cl_mem), &buffer_tps_coefs2), "clSetKernelArg");
+                WarpResources::check(clSetKernelArg(warping_kernel, 7, sizeof(cl_mem), &buffer_tps_xmean), "clSetKernelArg");
+                WarpResources::check(clSetKernelArg(warping_kernel, 8, sizeof(cl_mem), &buffer_tps_ymean), "clSetKernelArg");
+                WarpResources::check(clSetKernelArg(warping_kernel, 9, sizeof(cl_mem), &buffer_img_settings), "clSetKernelArg");
 
                 // Get proper workload size
                 size_t size_wg = 0;
@@ -369,23 +444,11 @@ namespace satdump
                 if (err != CL_SUCCESS)
                     throw satdump_exception("Couldn't clEnqueueNDRangeKernel! Code " + std::to_string(err));
 
-                // Read image result back from VRAM
-                clEnqueueReadBuffer(queue, buffer_map, true, 0, sizeof(uint16_t) * result.output_image.size(), result.output_image.raw_data(), 0, NULL, NULL);
+                resources.pending = true;
+                // A blocking read waits for the segment to finish.
+                WarpResources::check(clEnqueueReadBuffer(queue, buffer_map, true, 0, sizeof(uint16_t) * result.output_image.size(), result.output_image.raw_data(), 0, NULL, NULL), "clEnqueueReadBuffer");
 
-                // Free up everything
-                clReleaseMemObject(buffer_img);
-                clReleaseMemObject(buffer_map);
-                clReleaseMemObject(buffer_tps_npoints);
-                clReleaseMemObject(buffer_tps_x);
-                clReleaseMemObject(buffer_tps_y);
-                clReleaseMemObject(buffer_tps_coefs1);
-                clReleaseMemObject(buffer_tps_coefs2);
-                clReleaseMemObject(buffer_tps_xmean);
-                clReleaseMemObject(buffer_tps_ymean);
-                clReleaseMemObject(buffer_img_settings);
-                clReleaseKernel(warping_kernel);
-                // clReleaseProgram(warping_program);
-                clReleaseCommandQueue(queue);
+                resources.pending = false;
             }
             auto gpu_time = (std::chrono::system_clock::now() - gpu_start);
             logger->debug("GPU Processing Time %f", gpu_time.count() / 1e9);
@@ -403,22 +466,19 @@ namespace satdump
             // Now, run the actual OpenCL Kernel
             auto gpu_start = std::chrono::system_clock::now();
             {
+                WarpResources resources(context);
                 // Images
-                cl_mem buffer_map = clCreateBuffer(context, CL_MEM_READ_WRITE, sizeof(uint16_t) * result.output_image.size(), NULL, &err);
-                if (err != CL_SUCCESS)
-                    throw satdump_exception("Couldn't load buffer_map! Code " + std::to_string(err));
-                cl_mem buffer_img = clCreateBuffer(context, CL_MEM_READ_WRITE, sizeof(uint16_t) * op.input_image->size(), NULL, &err);
-                if (err != CL_SUCCESS)
-                    throw satdump_exception("Couldn't load buffer_img! Code " + std::to_string(err));
+                cl_mem buffer_map = resources.allocate(sizeof(uint16_t) * result.output_image.size());
+                cl_mem buffer_img = resources.allocate(sizeof(uint16_t) * op.input_image->size());
 
                 // TPS Stuff
-                cl_mem buffer_tps_npoints = clCreateBuffer(context, CL_MEM_READ_WRITE, sizeof(float) * tps->_nof_points, NULL, &err);
-                cl_mem buffer_tps_x = clCreateBuffer(context, CL_MEM_READ_WRITE, sizeof(float) * tps->_nof_points, NULL, &err);
-                cl_mem buffer_tps_y = clCreateBuffer(context, CL_MEM_READ_WRITE, sizeof(float) * tps->_nof_points, NULL, &err);
-                cl_mem buffer_tps_coefs1 = clCreateBuffer(context, CL_MEM_READ_WRITE, sizeof(float) * tps->_nof_eqs, NULL, &err);
-                cl_mem buffer_tps_coefs2 = clCreateBuffer(context, CL_MEM_READ_WRITE, sizeof(float) * tps->_nof_eqs, NULL, &err);
-                cl_mem buffer_tps_xmean = clCreateBuffer(context, CL_MEM_READ_WRITE, sizeof(float), NULL, &err);
-                cl_mem buffer_tps_ymean = clCreateBuffer(context, CL_MEM_READ_WRITE, sizeof(float), NULL, &err);
+                cl_mem buffer_tps_npoints = resources.allocate(sizeof(float) * tps->_nof_points);
+                cl_mem buffer_tps_x = resources.allocate(sizeof(float) * tps->_nof_points);
+                cl_mem buffer_tps_y = resources.allocate(sizeof(float) * tps->_nof_points);
+                cl_mem buffer_tps_coefs1 = resources.allocate(sizeof(float) * tps->_nof_eqs);
+                cl_mem buffer_tps_coefs2 = resources.allocate(sizeof(float) * tps->_nof_eqs);
+                cl_mem buffer_tps_xmean = resources.allocate(sizeof(float));
+                cl_mem buffer_tps_ymean = resources.allocate(sizeof(float));
 
                 int img_settings[] = {op.output_width, op.output_height,
                                       (int)op.input_image->width(), (int)op.input_image->height(),
@@ -428,43 +488,44 @@ namespace satdump
                                       crop_set.x_min, crop_set.x_max,
                                       op.shift_lon, op.shift_lat};
 
-                cl_mem buffer_img_settings = clCreateBuffer(context, CL_MEM_READ_WRITE, sizeof(int) * 12, NULL, &err);
+                cl_mem buffer_img_settings = resources.allocate(sizeof(int) * 12);
 
                 // Create an OpenCL queue
-                cl_command_queue queue = clCreateCommandQueue(context, device, 0, &err);
+                cl_command_queue queue = resources.queue = clCreateCommandQueue(context, device, 0, &err);
                 if (err != CL_SUCCESS)
                     throw satdump_exception("Couldn't create OpenCL queue! Code " + std::to_string(err));
 
                 // Write all of buffers to the GPU, also converting to FP32
-                clEnqueueWriteBuffer(queue, buffer_map, true, 0, sizeof(uint16_t) * result.output_image.size(), result.output_image.raw_data(), 0, NULL, NULL);
-                clEnqueueWriteBuffer(queue, buffer_img, true, 0, sizeof(uint16_t) * op.input_image->size(), op.input_image->raw_data(), 0, NULL, NULL);
-                clEnqueueWriteBuffer(queue, buffer_tps_npoints, true, 0, sizeof(int), &tps->_nof_points, 0, NULL, NULL);
+                WarpResources::check(clEnqueueWriteBuffer(queue, buffer_map, true, 0, sizeof(uint16_t) * result.output_image.size(), result.output_image.raw_data(), 0, NULL, NULL), "clEnqueueWriteBuffer");
+                WarpResources::check(clEnqueueWriteBuffer(queue, buffer_img, true, 0, sizeof(uint16_t) * op.input_image->size(), op.input_image->raw_data(), 0, NULL, NULL), "clEnqueueWriteBuffer");
+                WarpResources::check(clEnqueueWriteBuffer(queue, buffer_tps_npoints, true, 0, sizeof(int), &tps->_nof_points, 0, NULL, NULL), "clEnqueueWriteBuffer");
                 std::vector<float> tps_x = double_buffer_to_float(tps->x, tps->_nof_points);
                 std::vector<float> tps_y = double_buffer_to_float(tps->y, tps->_nof_points);
                 std::vector<float> tps_coef1 = double_buffer_to_float(tps->coef[0], tps->_nof_eqs);
                 std::vector<float> tps_coef2 = double_buffer_to_float(tps->coef[1], tps->_nof_eqs);
                 float tps_x_mean = tps->x_mean;
                 float tps_y_mean = tps->y_mean;
-                clEnqueueWriteBuffer(queue, buffer_tps_x, true, 0, sizeof(float) * tps->_nof_points, tps_x.data(), 0, NULL, NULL);
-                clEnqueueWriteBuffer(queue, buffer_tps_y, true, 0, sizeof(float) * tps->_nof_points, tps_y.data(), 0, NULL, NULL);
-                clEnqueueWriteBuffer(queue, buffer_tps_coefs1, true, 0, sizeof(float) * tps->_nof_eqs, tps_coef1.data(), 0, NULL, NULL);
-                clEnqueueWriteBuffer(queue, buffer_tps_coefs2, true, 0, sizeof(float) * tps->_nof_eqs, tps_coef2.data(), 0, NULL, NULL);
-                clEnqueueWriteBuffer(queue, buffer_tps_xmean, true, 0, sizeof(float), &tps_x_mean, 0, NULL, NULL);
-                clEnqueueWriteBuffer(queue, buffer_tps_ymean, true, 0, sizeof(float), &tps_y_mean, 0, NULL, NULL);
-                clEnqueueWriteBuffer(queue, buffer_img_settings, true, 0, sizeof(int) * 12, img_settings, 0, NULL, NULL);
+                WarpResources::check(clEnqueueWriteBuffer(queue, buffer_tps_x, true, 0, sizeof(float) * tps->_nof_points, tps_x.data(), 0, NULL, NULL), "clEnqueueWriteBuffer");
+                WarpResources::check(clEnqueueWriteBuffer(queue, buffer_tps_y, true, 0, sizeof(float) * tps->_nof_points, tps_y.data(), 0, NULL, NULL), "clEnqueueWriteBuffer");
+                WarpResources::check(clEnqueueWriteBuffer(queue, buffer_tps_coefs1, true, 0, sizeof(float) * tps->_nof_eqs, tps_coef1.data(), 0, NULL, NULL), "clEnqueueWriteBuffer");
+                WarpResources::check(clEnqueueWriteBuffer(queue, buffer_tps_coefs2, true, 0, sizeof(float) * tps->_nof_eqs, tps_coef2.data(), 0, NULL, NULL), "clEnqueueWriteBuffer");
+                WarpResources::check(clEnqueueWriteBuffer(queue, buffer_tps_xmean, true, 0, sizeof(float), &tps_x_mean, 0, NULL, NULL), "clEnqueueWriteBuffer");
+                WarpResources::check(clEnqueueWriteBuffer(queue, buffer_tps_ymean, true, 0, sizeof(float), &tps_y_mean, 0, NULL, NULL), "clEnqueueWriteBuffer");
+                WarpResources::check(clEnqueueWriteBuffer(queue, buffer_img_settings, true, 0, sizeof(int) * 12, img_settings, 0, NULL, NULL), "clEnqueueWriteBuffer");
 
                 // Init the kernel
-                cl_kernel warping_kernel = clCreateKernel(warping_program, "warp_image_thin_plate_spline", &err);
-                clSetKernelArg(warping_kernel, 0, sizeof(cl_mem), &buffer_map);
-                clSetKernelArg(warping_kernel, 1, sizeof(cl_mem), &buffer_img);
-                clSetKernelArg(warping_kernel, 2, sizeof(cl_mem), &buffer_tps_npoints);
-                clSetKernelArg(warping_kernel, 3, sizeof(cl_mem), &buffer_tps_x);
-                clSetKernelArg(warping_kernel, 4, sizeof(cl_mem), &buffer_tps_y);
-                clSetKernelArg(warping_kernel, 5, sizeof(cl_mem), &buffer_tps_coefs1);
-                clSetKernelArg(warping_kernel, 6, sizeof(cl_mem), &buffer_tps_coefs2);
-                clSetKernelArg(warping_kernel, 7, sizeof(cl_mem), &buffer_tps_xmean);
-                clSetKernelArg(warping_kernel, 8, sizeof(cl_mem), &buffer_tps_ymean);
-                clSetKernelArg(warping_kernel, 9, sizeof(cl_mem), &buffer_img_settings);
+                cl_kernel warping_kernel = resources.kernel = clCreateKernel(warping_program, "warp_image_thin_plate_spline", &err);
+                WarpResources::check(err, "clCreateKernel");
+                WarpResources::check(clSetKernelArg(warping_kernel, 0, sizeof(cl_mem), &buffer_map), "clSetKernelArg");
+                WarpResources::check(clSetKernelArg(warping_kernel, 1, sizeof(cl_mem), &buffer_img), "clSetKernelArg");
+                WarpResources::check(clSetKernelArg(warping_kernel, 2, sizeof(cl_mem), &buffer_tps_npoints), "clSetKernelArg");
+                WarpResources::check(clSetKernelArg(warping_kernel, 3, sizeof(cl_mem), &buffer_tps_x), "clSetKernelArg");
+                WarpResources::check(clSetKernelArg(warping_kernel, 4, sizeof(cl_mem), &buffer_tps_y), "clSetKernelArg");
+                WarpResources::check(clSetKernelArg(warping_kernel, 5, sizeof(cl_mem), &buffer_tps_coefs1), "clSetKernelArg");
+                WarpResources::check(clSetKernelArg(warping_kernel, 6, sizeof(cl_mem), &buffer_tps_coefs2), "clSetKernelArg");
+                WarpResources::check(clSetKernelArg(warping_kernel, 7, sizeof(cl_mem), &buffer_tps_xmean), "clSetKernelArg");
+                WarpResources::check(clSetKernelArg(warping_kernel, 8, sizeof(cl_mem), &buffer_tps_ymean), "clSetKernelArg");
+                WarpResources::check(clSetKernelArg(warping_kernel, 9, sizeof(cl_mem), &buffer_img_settings), "clSetKernelArg");
 
                 // Get proper workload size
                 size_t size_wg = 0;
@@ -480,23 +541,11 @@ namespace satdump
                 if (err != CL_SUCCESS)
                     throw satdump_exception("Couldn't clEnqueueNDRangeKernel! Code " + std::to_string(err));
 
-                // Read image result back from VRAM
-                clEnqueueReadBuffer(queue, buffer_map, true, 0, sizeof(uint16_t) * result.output_image.size(), result.output_image.raw_data(), 0, NULL, NULL);
+                resources.pending = true;
+                // A blocking read waits for the segment to finish.
+                WarpResources::check(clEnqueueReadBuffer(queue, buffer_map, true, 0, sizeof(uint16_t) * result.output_image.size(), result.output_image.raw_data(), 0, NULL, NULL), "clEnqueueReadBuffer");
 
-                // Free up everything
-                clReleaseMemObject(buffer_img);
-                clReleaseMemObject(buffer_map);
-                clReleaseMemObject(buffer_tps_npoints);
-                clReleaseMemObject(buffer_tps_x);
-                clReleaseMemObject(buffer_tps_y);
-                clReleaseMemObject(buffer_tps_coefs1);
-                clReleaseMemObject(buffer_tps_coefs2);
-                clReleaseMemObject(buffer_tps_xmean);
-                clReleaseMemObject(buffer_tps_ymean);
-                clReleaseMemObject(buffer_img_settings);
-                clReleaseKernel(warping_kernel);
-                // clReleaseProgram(warping_program);
-                clReleaseCommandQueue(queue);
+                resources.pending = false;
             }
             auto gpu_time = (std::chrono::system_clock::now() - gpu_start);
             logger->debug("GPU Processing Time %f", gpu_time.count() / 1e9);
@@ -528,12 +577,19 @@ namespace satdump
             {
                 try
                 {
+#ifdef SATDUMP_MAPPI_GPU_GATE
+                    auto segment = enterWarpSegment();
+#endif
                     logger->debug("Using GPU! Double precision requested %d", (int)force_double);
                     satdump::opencl::setupOCLContext();
                     if (force_double)
                         warpOnGPU_fp64(result);
                     else
                         warpOnGPU_fp32(result);
+#ifdef SATDUMP_MAPPI_GPU_GATE
+                    if (segment)
+                        logger->info("MAPPI_GPU_LEAVE warp");
+#endif
                     return result;
                 }
                 catch (std::runtime_error &e)

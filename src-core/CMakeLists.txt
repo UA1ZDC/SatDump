@@ -126,6 +126,16 @@ find_package(PkgConfig)
 
 add_library(satdump_core SHARED ${SatDump_core_CPPS})
 target_include_directories(satdump_core PUBLIC .)
+# Optional Linux integration. Other SatDump builds have no mappi dependency.
+set(MAPPI_GPU_GATE_SOURCE_DIR "" CACHE PATH "Directory containing the mappi GPU gate")
+if(MAPPI_GPU_GATE_SOURCE_DIR)
+    if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        message(FATAL_ERROR "The mappi GPU gate requires Linux flock")
+    endif()
+    target_sources(satdump_core PRIVATE "${MAPPI_GPU_GATE_SOURCE_DIR}/gpugate.cpp")
+    set_property(SOURCE projection/warp/warp.cpp APPEND PROPERTY INCLUDE_DIRECTORIES "${MAPPI_GPU_GATE_SOURCE_DIR}")
+    set_property(SOURCE projection/warp/warp.cpp APPEND PROPERTY COMPILE_DEFINITIONS SATDUMP_MAPPI_GPU_GATE=1)
+endif()
 #target_precompile_headers(satdump_core PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${CMAKE_CURRENT_SOURCE_DIR}/nlohmann/json.hpp>")
 
 # We have to... For MSVC
