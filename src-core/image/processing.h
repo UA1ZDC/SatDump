@@ -17,6 +17,7 @@ namespace satdump
          * @param percentileValue percentile to balance to
          */
         void white_balance(Image &img, float percentileValue = 0.05f);
+        void white_balance(Image &img, float percentileValue, bool respect_alpha);
 
         /**
          * @brief Median blur. Somewhat equivalent to Gimp's with
@@ -28,8 +29,9 @@ namespace satdump
         /**
          * @brief Adaptive noise reduction filter
          * @param img image to process
+         * @param p progress float
          */
-        void kuwahara_filter(Image &img);
+        void kuwahara_filter(Image &img, float *p = nullptr);
 
         /**
          * @brief Perform histogram equalization
@@ -61,5 +63,12 @@ namespace satdump
          * considered bad
          */
         void simple_despeckle(Image &img, int thresold = 10);
+
+        /**
+         * @brief Rotate image by 0, 90, 180 or 270 degs
+         * @param img image to rotate
+         * @param angle angle to rotate the image by
+         */
+        void rotate(Image &img, int angle);
     } // namespace image
 } // namespace satdump

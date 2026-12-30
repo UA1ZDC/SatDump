@@ -9,6 +9,7 @@
 #include <fcntl.h>
 #include <memory>
 #include <string>
+#include "i18n.h"
 
 #include "libs/muparser/muParser.h"
 #include "libs/muparser/muParserError.h"
@@ -18,6 +19,7 @@
 #include "tools/deframer/deframer.h"
 #include "tools/deinterleave/deinterleave.h"
 #include "tools/diff_decode/diff_decode.h"
+#include "tools/reverse_bits/reverse_bits.h"
 #include "tools/soft2hard/soft2hard.h"
 #include "tools/take_skip/take_skip.h"
 
@@ -33,6 +35,7 @@ namespace satdump
         all_tools.push_back(std::make_shared<DifferentialTool>());
         all_tools.push_back(std::make_shared<Soft2HardTool>());
         all_tools.push_back(std::make_shared<DeinterleaveTool>());
+        all_tools.push_back(std::make_shared<ReverseBitsTool>());
         all_tools.push_back(std::make_shared<CCSDSVcidSplitterTool>());
         all_tools.push_back(std::make_shared<CCSDSAPIDDemuxTool>());
 
@@ -46,12 +49,12 @@ namespace satdump
         if (is_busy)
             style::beginDisabled();
 
-        if (ImGui::CollapsingHeader("Display", ImGuiTreeNodeFlags_DefaultOpen))
+        if (ImGui::CollapsingHeader(_("Display"), ImGuiTreeNodeFlags_DefaultOpen))
         {
             if (!bc->d_frame_mode)
             {
 
-                if (ImGui::InputText("Period (Bits)", &frame_width_exp))
+                if (ImGui::InputText(_("Period (Bits)"), &frame_width_exp))
                 {
                     try
                     {
@@ -76,7 +79,7 @@ namespace satdump
                 }
             }
 
-            if (ImGui::RadioButton("Bits", bc->d_display_mode == 0 && !custom_bit_depth && bc->d_display_bits == 1))
+            if (ImGui::RadioButton(_("Bits"), bc->d_display_mode == 0 && !custom_bit_depth && bc->d_display_bits == 1))
             {
                 bc->d_display_mode = 0;
                 custom_bit_depth = false;
@@ -86,7 +89,7 @@ namespace satdump
 
             ImGui::SameLine();
 
-            if (ImGui::RadioButton("Bytes", bc->d_display_mode == 0 && !custom_bit_depth && bc->d_display_bits == 8))
+            if (ImGui::RadioButton(_("Bytes"), bc->d_display_mode == 0 && !custom_bit_depth && bc->d_display_bits == 8))
             {
                 bc->d_display_mode = 0;
                 custom_bit_depth = false;
@@ -96,7 +99,7 @@ namespace satdump
 
             ImGui::SameLine();
 
-            if (ImGui::RadioButton("Custom", bc->d_display_mode == 0 && custom_bit_depth))
+            if (ImGui::RadioButton(_("Custom"), bc->d_display_mode == 0 && custom_bit_depth))
             {
                 bc->d_display_mode = 0;
                 custom_bit_depth = true;
@@ -104,7 +107,7 @@ namespace satdump
                 bc->init_display();
             }
 
-            if (ImGui::RadioButton("ASCII", bc->d_display_mode == 1))
+            if (ImGui::RadioButton(_("ASCII"), bc->d_display_mode == 1))
             {
                 custom_bit_depth = false;
                 bc->d_display_mode = 1;
@@ -113,7 +116,7 @@ namespace satdump
 
             if (custom_bit_depth)
             {
-                if (ImGui::InputInt("Bit Depth", &bc->d_display_bits))
+                if (ImGui::InputInt(_("Bit Depth"), &bc->d_display_bits))
                 {
                     if (bc->d_display_bits > 32)
                         bc->d_display_bits = 32;
@@ -125,7 +128,7 @@ namespace satdump
 
             if (!bc->d_is_temporary)
             {
-                if (ImGui::Button("Reload"))
+                if (ImGui::Button(_("Reload")))
                 {
                     try
                     {
@@ -195,13 +198,21 @@ namespace satdump
                 for (int i = 0; i < (sz / 8) - 4; i++)
                 {
                     if (ptr[i + 0] == 0x1a && ptr[i + 1] == 0xcf && ptr[i + 2] == 0xfc && ptr[i + 3] == 0x1d)
-                        bc->highlights.push_back({(size_t)i * 8, 64, 0, 0, 255});
+                        bc->highlights.push_back({(size_t)i * 8, 32, 255, 0, 255});
                 }
+
+                bc->init_display();
 
                 is_busy = false;
             };
             is_busy = true;
             process_task.push(func);
+        }
+
+        if (ImGui::Button("Clear Sync"))
+        {
+            bc->highlights.clear();
+            bc->init_display();
         }
     }
 

@@ -2,6 +2,7 @@
 
 #include "core/resources.h"
 #include "dbf_file/dbf_file.h"
+#include "i18n.h"
 #include "image/text.h"
 #include "imgui/imgui.h"
 #include "init.h"
@@ -9,6 +10,7 @@
 
 #include "core/style.h"
 #include "imgui/implot/implot.h"
+#include <exception>
 
 namespace satdump
 {
@@ -39,13 +41,13 @@ namespace satdump
 
         void ShapefileHandler::drawMenu()
         {
-            if (ImGui::CollapsingHeader("Settings", ImGuiTreeNodeFlags_DefaultOpen))
+            if (ImGui::CollapsingHeader(_("Settings"), ImGuiTreeNodeFlags_DefaultOpen))
             {
-                ImGui::ColorEdit3("Draw Color##shapefilecolor", (float *)&color_to_draw, ImGuiColorEditFlags_NoInputs /*| ImGuiColorEditFlags_NoLabel*/);
-                ImGui::Checkbox("Anti-Alias", &antialias);
-                ImGui::InputInt("Font Size", &font_size);
+                ImGui::ColorEdit3(_("Draw Color##shapefilecolor"), (float *)&color_to_draw, ImGuiColorEditFlags_NoInputs /*| ImGuiColorEditFlags_NoLabel*/);
+                ImGui::Checkbox(_("Anti-Alias"), &antialias);
+                ImGui::InputInt(_("Font Size"), &font_size);
                 if (has_dbf)
-                    ImGui::InputInt("Scale Rank (Cities Only)", &scalerank_filter);
+                    ImGui::InputInt(_("Scale Rank (Cities Only)"), &scalerank_filter);
             }
         }
 
@@ -66,7 +68,7 @@ namespace satdump
                             line_y.push_back(coordinates[i].y);
                         }
 
-                        std::string shapeID = "Polygon " + std::to_string(num);
+                        std::string shapeID = _("Polygon ") + std::to_string(num);
                         if (has_dbf)
                         {
                             if (dbf_file[num]["NAME_1"].is_string())
@@ -81,7 +83,7 @@ namespace satdump
 
                 auto pointDraw = [this](shapefile::point_t coordinates, int num)
                 {
-                    std::string shapeID = "Point " + std::to_string(num);
+                    std::string shapeID = _("Point ") + std::to_string(num);
                     if (has_dbf)
                     {
                         if (dbf_file[num]["NAME_1"].is_string())
@@ -149,6 +151,7 @@ namespace satdump
             image::TextDrawer text_drawer;
             text_drawer.init_font(resources::getResourcePath("fonts/font.ttf"));
 
+            try
             {
                 std::function<void(std::vector<std::vector<shapefile::point_t>>, int num)> polylineDraw =
                     [this, color, &img, &projectionFunc](std::vector<std::vector<shapefile::point_t>> parts, int num)
@@ -230,6 +233,10 @@ namespace satdump
                 for (shapefile::MultiPointRecord &multipointRecord : file->multipoint_records)
                     for (shapefile::point_t p : multipointRecord.points)
                         pointDraw(p, multipointRecord.record_number - 1);
+            }
+            catch (std::exception &e)
+            {
+                logger->error("Error applying overlay! %s", e.what());
             }
         }
     } // namespace handlers

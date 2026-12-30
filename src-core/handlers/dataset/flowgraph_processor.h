@@ -22,7 +22,7 @@ namespace satdump
                 int product_index = 0;
 
             public:
-                DatasetProductSource_Node(Flowgraph_DatasetProductProcessor *proc) : NodeInternal("Dataset Product Source"), proc(proc) { outputs.push_back({"Product"}); }
+                DatasetProductSource_Node(Flowgraph_DatasetProductProcessor *proc) : NodeInternal("Dataset Product Source"), proc(proc) { outputs.push_back({"Product", "product"}); }
 
                 void process()
                 {

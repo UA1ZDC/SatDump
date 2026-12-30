@@ -16,6 +16,15 @@ namespace satdump
             DatasetProductHandler();
             ~DatasetProductHandler();
 
+            products::Product *get_instrument_products(std::string v, int index)
+            {
+                std::vector<products::Product *> pro;
+                for (auto &h : dataset_handler->all_products)
+                    if (h->instrument_name == v)
+                        pro.push_back(h.get());
+                return index >= 0 && size_t(index) < pro.size() ? pro[index] : nullptr;
+            };
+
             DatasetHandler *dataset_handler;
 
             // Presets / processor list

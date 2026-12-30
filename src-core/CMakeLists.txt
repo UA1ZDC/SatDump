@@ -6,7 +6,7 @@ include(CMakePushCheckState)
 include(CheckCCompilerFlag)
 
 # Set the resources path
-if(MSVC OR BUILD_MSVC)
+if(MSVC)
     set(RESOURCES_PATH "./")
     set(LIBRARIES_PATH "./")
 else()
@@ -14,10 +14,10 @@ else()
     set(LIBRARIES_PATH "${CMAKE_INSTALL_FULL_LIBDIR}/satdump/")
 endif()
 
-configure_file(${PROJECT_SOURCE_DIR}/src-core/satdump_varst.cxx ${CMAKE_CURRENT_BINARY_DIR}/satdump_varst.cpp @ONLY)
+configure_file(${PROJECT_SOURCE_DIR}/src-core/satdump_varst.cxx ${PROJECT_BINARY_DIR}/satdump_varst.cpp @ONLY)
 
 file(GLOB_RECURSE SatDump_core_CPPS *.cpp
-    ${CMAKE_CURRENT_BINARY_DIR}/satdump_varst.cpp
+    ${PROJECT_BINARY_DIR}/satdump_varst.cpp
     libs/aec/*.c
     libs/predict/*.c
     libs/bzlib/*.c
@@ -35,7 +35,11 @@ file(GLOB_RECURSE SatDump_core_CPPS *.cpp
     libs/supernovas/*.c
     libs/calceph/*.c
     libs/bpe/*.c
+    libs/mqttc/*.c
 )
+
+list(REMOVE_ITEM SatDump_core_CPPS ${PROJECT_SOURCE_DIR}/src-core/satdump_varst.cpp)
+list(REMOVE_ITEM SatDump_core_CPPS ${PROJECT_BINARY_DIR}/src-core/satdump_varst.cpp)
 
 ################################################################
 ####### AngelScript START
@@ -153,6 +157,20 @@ if(APPLE AND BUILD_OPENMP)
     target_link_libraries(satdump_core PUBLIC omp)
 endif()
 
+# cpptrace/backtrace if needed
+find_library(CPPTRACE_LIBRARY cpptrace)
+find_library(BACKTRACE_LIBRARY backtrace)
+if(ENABLE_CRASHDUMP AND CPPTRACE_LIBRARY)
+    message("-- Building CrashDump with libcpptrace!")
+    target_link_libraries(satdump_core PUBLIC ${CPPTRACE_LIBRARY})
+    target_compile_definitions(satdump_core PUBLIC SATDUMP_CRASHDUMP=1)
+    target_compile_definitions(satdump_core PUBLIC SATDUMP_CRASHDUMP_CPPTRACE=1)
+elseif(ENABLE_CRASHDUMP AND BACKTRACE_LIBRARY)
+    message("-- Building CrashDump with libbacktrace!")
+    target_link_libraries(satdump_core PUBLIC ${BACKTRACE_LIBRARY})
+    target_compile_definitions(satdump_core PUBLIC SATDUMP_CRASHDUMP=1)
+endif()
+
 if(BUILD_ZIQ2)
     target_compile_definitions(satdump_core PUBLIC BUILD_ZIQ2="1")
 endif()
@@ -165,7 +183,7 @@ if(MSVC)
     target_link_libraries(satdump_core PUBLIC fftw3f.dll)
     target_link_libraries(satdump_core PUBLIC nng.dll)
     target_link_libraries(satdump_core PUBLIC tiff.dll)
-    target_link_libraries(satdump_core PUBLIC libcurl.dll)
+    target_link_libraries(satdump_core PUBLIC libcurl_imp.dll)
     target_link_libraries(satdump_core PUBLIC sqlite3.dll)
 
     if(BUILD_ZIQ)
@@ -296,10 +314,11 @@ endif()
 
 if(APPLE)
     target_link_libraries(satdump_core PUBLIC "-framework CoreGraphics")
+    target_link_libraries(satdump_core PUBLIC intl)
 endif()
 
 # Install
-if(MSVC OR BUILD_MSVC)
+if(MSVC)
     install(TARGETS satdump_core DESTINATION ${CMAKE_INSTALL_BINDIR} RUNTIME_DEPENDENCY_SET satdump_deps)
 else()
     install(TARGETS satdump_core DESTINATION ${CMAKE_INSTALL_LIBDIR})

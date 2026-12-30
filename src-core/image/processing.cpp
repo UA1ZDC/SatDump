@@ -1,7 +1,10 @@
+#include "core/exception.h"
+#include "image/image.h"
 #include "image_utils.h"
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
+#include <string>
 
 namespace satdump
 {
@@ -28,7 +31,7 @@ namespace satdump
             return attempt;
         }
 
-        void white_balance(Image &img, float percentileValue)
+        void white_balance(Image &img, float percentileValue, bool respect_alpha)
         {
             const float maxVal = img.maxval();
             const size_t d_height = img.height();
@@ -36,21 +39,26 @@ namespace satdump
 
             int *sorted_array = new int[d_height * d_width];
 
-            for (int c = 0; c < img.channels(); c++)
+            const bool masked = respect_alpha && img.channels() == 4;
+            for (int c = 0; c < (masked ? 3 : img.channels()); c++)
             {
-                // Load the whole image band into our array
+                size_t count = 0;
                 for (size_t i = 0; i < d_height * d_width; i++)
-                    sorted_array[i] = img.get(c, i);
+                    if (!masked || img.get(3, i) != 0)
+                        sorted_array[count++] = img.get(c, i);
+                if (count == 0)
+                    continue;
 
-                // Sort it
-                std::sort(&sorted_array[0], &sorted_array[d_width * d_height]);
-
-                // Get percentiles
-                int percentile1 = percentile(sorted_array, d_width * d_height, percentileValue);
-                int percentile2 = percentile(sorted_array, d_width * d_height, 100.0f - percentileValue);
+                std::sort(sorted_array, sorted_array + count);
+                int percentile1 = percentile(sorted_array, count, percentileValue);
+                int percentile2 = percentile(sorted_array, count, 100.0f - percentileValue);
+                if (percentile2 <= percentile1)
+                    continue;
 
                 for (size_t i = 0; i < d_width * d_height; i++)
                 {
+                    if (masked && img.get(3, i) == 0)
+                        continue;
                     long balanced = (img.get(c, i) - percentile1) * maxVal / (percentile2 - percentile1);
                     if (balanced < 0)
                         balanced = 0;
@@ -61,6 +69,11 @@ namespace satdump
             }
 
             delete[] sorted_array;
+        }
+
+        void white_balance(Image &img, float percentileValue)
+        {
+            white_balance(img, percentileValue, false);
         }
 
         void median_blur(Image &img)
@@ -97,7 +110,7 @@ namespace satdump
             }
         }
 
-        void kuwahara_filter(Image &img)
+        void kuwahara_filter(Image &img, float *p)
         {
             const int radius = 1;
             const float num_pixels = (float)((radius + 1) * (radius + 1));
@@ -166,6 +179,9 @@ namespace satdump
                             }
                         }
                     }
+
+                    if (p != nullptr)
+                        *p = c * (1.0 / (float)img.channels()) + ((float(y) / float(d_height)) / (float)d_channels);
                 }
             }
         }
@@ -267,6 +283,45 @@ namespace satdump
                         }
                     }
                 }
+            }
+        }
+
+        void rotate(Image &img, int angle)
+        {
+            if (angle == 0) {}
+            else if (angle == 90)
+            {
+                image::Image img2(img.depth(), img.height(), img.width(), img.channels());
+
+                size_t h = img.height(), w = img.width();
+
+                for (size_t x = 0; x < img.width(); x++)
+                    for (size_t y = 0; y < img.height(); y++)
+                        for (size_t c = 0; c < img.channels(); c++)
+                            img2.set(c, y, x, img.get(c, x, (h - 1) - y));
+
+                img = img2;
+            }
+            else if (angle == 180)
+            {
+                img.mirror(1, 1);
+            }
+            else if (angle == 270)
+            {
+                image::Image img2(img.depth(), img.height(), img.width(), img.channels());
+
+                size_t h = img.height(), w = img.width();
+
+                for (size_t x = 0; x < img.width(); x++)
+                    for (size_t y = 0; y < img.height(); y++)
+                        for (size_t c = 0; c < img.channels(); c++)
+                            img2.set(c, y, x, img.get(c, (w - 1) - x, y));
+
+                img = img2;
+            }
+            else
+            {
+                throw satdump_exception("Invalid image rotation angle " + std::to_string(angle));
             }
         }
     } // namespace image

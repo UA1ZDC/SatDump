@@ -33,7 +33,7 @@ namespace satdump
                 for (auto &h : dataset_handler->all_products)
                     if (h->instrument_name == v)
                         pro.push_back(h.get());
-                return index < pro.size() ? pro[index] : nullptr;
+                return index >= 0 && size_t(index) < pro.size() ? pro[index] : nullptr;
             };
 
             void add_handler_to_products(std::shared_ptr<Handler> p)
@@ -48,6 +48,8 @@ namespace satdump
                 if (p.contains("cfg"))
                     params = p["cfg"];
             }
+
+            virtual ~DatasetProductProcessor() = default;
 
             virtual nlohmann::json getCfg()
             {
