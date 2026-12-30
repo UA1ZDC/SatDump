@@ -436,6 +436,8 @@ namespace satdump
         v["rotator_correction_az"] = rotator_correction_az;
         v["rotator_correction_el"] = rotator_correction_el;
         v["rotator_correction_el_dir"] = rotator_correction_el_dir;
+        v["az_delta"] = az_delta;
+        v["el_delta"] = el_delta;
         v["rotator_time_delta_ms"] = rotator_time_delta_ms;
         return v;
     }
@@ -459,8 +461,12 @@ namespace satdump
         rotator_correction_az = getValueOrDefault(v["rotator_correction_az"], rotator_correction_az);
         rotator_correction_el = getValueOrDefault(v["rotator_correction_el"], rotator_correction_el);
         rotator_correction_el_dir = getValueOrDefault(v["rotator_correction_el_dir"], rotator_correction_el_dir);
-        az_delta = 0;
-        el_delta = 0;
+        az_delta = std::clamp(getValueOrDefault(v["az_delta"], 0.0f),
+                              -ROTATOR_HOT_OFFSET_LIMIT_DEG,
+                              ROTATOR_HOT_OFFSET_LIMIT_DEG);
+        el_delta = std::clamp(getValueOrDefault(v["el_delta"], 0.0f),
+                              -ROTATOR_HOT_OFFSET_LIMIT_DEG,
+                              ROTATOR_HOT_OFFSET_LIMIT_DEG);
         rotator_time_delta_ms = getValueOrDefault(v["rotator_time_delta_ms"], rotator_time_delta_ms);
         pass_trajectory_dirty.store(true);
     }

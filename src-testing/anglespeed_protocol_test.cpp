@@ -3,6 +3,7 @@
 #include <cmath>
 #include <exception>
 #include <iostream>
+#include <locale>
 #include <stdexcept>
 #include <string>
 
@@ -33,6 +34,18 @@ namespace
         requireEqual("crc ascii", rotator::anglespeed_crc("A"), "BF");
     }
 
+    void testLrcIgnoresNumericGrouping()
+    {
+        struct GroupEveryDigit : std::numpunct<char>
+        {
+            std::string do_grouping() const override { return "\1"; }
+        };
+        const auto previous = std::locale::global(std::locale(std::locale::classic(), new GroupEveryDigit));
+        const auto lrc = rotator::anglespeed_crc("A");
+        std::locale::global(previous);
+        requireEqual("LRC under grouped locale", lrc, "BF");
+    }
+
     void testAngleFormatting()
     {
         requireEqual("positive angle", rotator::anglespeed_format_angle(12.34f), "+01234");
@@ -57,13 +70,28 @@ namespace
         requireTrue("packet begins with DLE", packet.rfind(rotator::ANGLESPEED_DLE, 0) == 0);
         requireTrue("packet ends with ETX", packet.size() >= 2 && packet.substr(packet.size() - 2) == rotator::ANGLESPEED_ETX);
         requireEqual("packet payload", packet.substr(4, expected_payload.size()), expected_payload);
-        requireEqual("packet crc", packet.substr(4 + expected_payload.size(), 2), rotator::anglespeed_crc(expected_payload));
+        requireTrue("TX wire size", packet.size() == 42);
+        requireEqual("packet LRC", packet.substr(4 + expected_payload.size(), 2), "5F");
+    }
+
+    void testTxLeadingZeroLrc()
+    {
+        // Sequence 98 has a payload byte sum of 1792 (7 * 256).
+        // Each successive sequence below reduces the ASCII sum by one.
+        const unsigned int sequences[] = {98, 97, 96, 95, 94, 93, 92, 91, 90, 8, 7, 6, 5, 4, 3, 2};
+        const char *expected[] = {"00", "01", "02", "03", "04", "05", "06", "07",
+                                  "08", "09", "0A", "0B", "0C", "0D", "0E", "0F"};
+        for (size_t i = 0; i < 16; ++i)
+        {
+            const auto packet = rotator::anglespeed_make_direct_packet(sequences[i], 199.99f, 89.99f, 0.999f, 0.999f);
+            requireTrue("TX wire size with leading zero", packet.size() == 42);
+            requireEqual("TX LRC and CRLF", packet.substr(38), std::string(expected[i]) + "\r\n");
+        }
     }
 
     void testRxPacketParsing()
     {
-        const std::string payload = "07F000+00125-00450ABCD";
-        const std::string packet = std::string(rotator::ANGLESPEED_DLE) + payload + rotator::anglespeed_crc(payload) + rotator::ANGLESPEED_ETX;
+        const std::string packet = "555507F000+00125-00450ABCD70\r\n";
 
         rotator::AngleSpeedRxPacket parsed;
         std::string error;
@@ -76,10 +104,22 @@ namespace
         requireNear("rx elevation", parsed.elevation, -4.5f, 1e-6f);
     }
 
+    void testRxHexStatus()
+    {
+        const auto check = [](const std::string &packet, uint16_t status)
+        {
+            rotator::AngleSpeedRxPacket parsed;
+            requireTrue("RX wire size", packet.size() == 30);
+            requireTrue("RX accepts hex status", rotator::anglespeed_parse_rx_packet(packet, &parsed));
+            requireTrue("RX keeps all status bits", parsed.state_ctrl == status);
+        };
+        check("555507000C+00125-00450ABCD73\r\n", 0x000C);
+        check("555507C003+00125-00450ABCD70\r\n", 0xC003);
+    }
+
     void testRxPacketRejectsBadCrc()
     {
-        const std::string payload = "070000+00125-00450ABCD";
-        const std::string packet = std::string(rotator::ANGLESPEED_DLE) + payload + "00" + rotator::ANGLESPEED_ETX;
+        const std::string packet = "555507C003+00125-00450ABCD71\r\n"; // Correct LRC is 70.
 
         rotator::AngleSpeedRxPacket parsed;
         std::string error;
@@ -93,10 +133,13 @@ int main()
     try
     {
         testCrcIsOneByteTwosComplement();
+        testLrcIgnoresNumericGrouping();
         testAngleFormatting();
         testVelocityFormatting();
         testDirectPacket();
+        testTxLeadingZeroLrc();
         testRxPacketParsing();
+        testRxHexStatus();
         testRxPacketRejectsBadCrc();
     }
     catch (const std::exception &e)
