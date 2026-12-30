@@ -1,6 +1,11 @@
 #include "kepler_handler.h"
 #include "core/config.h"
 #include "db/db_handler.h"
+#include "init.h"
+#include <cmath>
+#include <ctime>
+#include <memory>
+#include <regex>
 #include "logger.h"
 #include "nlohmann/json_utils.h"
 #include "utils/format.h"
@@ -206,6 +211,80 @@ namespace satdump
             logger->error("Error inserting Kepler in database! %s (%s)", err, sql.c_str());
             sqlite3_free(err);
         }
+    }
+
+    namespace
+    {
+        // The station's feed writes the original 3LE into the previous SatDump
+        // schema. Its time column is the import time, not the orbital epoch.
+        std::optional<TLE> readFeedTLE(sqlite3 *db, int norad, double &epoch)
+        {
+            if (norad <= 0 || norad > 99999)
+                return {};
+
+            sqlite3_stmt *raw = nullptr;
+            if (sqlite3_prepare_v2(db, "SELECT name,line1,line2 FROM main.tle WHERE norad=?1", -1, &raw, nullptr) != SQLITE_OK)
+                return {}; // No legacy table on a fresh install.
+            std::unique_ptr<sqlite3_stmt, decltype(&sqlite3_finalize)> stmt(raw, sqlite3_finalize);
+            if (sqlite3_bind_int(raw, 1, norad) != SQLITE_OK || sqlite3_step(raw) != SQLITE_ROW)
+                return {};
+
+            auto text = [raw](int column) {
+                const auto *s = reinterpret_cast<const char *>(sqlite3_column_text(raw, column));
+                return s ? std::string(s, sqlite3_column_bytes(raw, column)) : std::string();
+            };
+            TLE tle{norad, text(0), text(1), text(2), 0};
+            const auto &a = tle.line1;
+            const auto &b = tle.line2;
+            if (a.size() != 69 || b.size() != 69 || a.compare(2, 5, b, 2, 5) != 0)
+                return {};
+            const std::string id = std::to_string(norad);
+            if (a.substr(2, 5) != std::string(5 - id.size(), '0') + id && a.substr(2, 5) != std::string(5 - id.size(), ' ') + id)
+                return {};
+
+            static const std::regex line1(R"(1 [ 0-9]{5}[A-Z] [A-Z0-9 ]{8} [0-9]{5}\.[0-9]{8} [ +-]\.[0-9]{8} [ +-][0-9]{5}[+-][0-9] [ +-][0-9]{5}[+-][0-9] [0-9] [ 0-9]{4}[0-9])");
+            static const std::regex line2(R"(2 [ 0-9]{5} [ 0-9]{3}\.[0-9]{4} [ 0-9]{3}\.[0-9]{4} [0-9]{7} [ 0-9]{3}\.[0-9]{4} [ 0-9]{3}\.[0-9]{4} [ 0-9][0-9]\.[0-9]{8}[ 0-9]{5}[0-9])");
+            if (!std::regex_match(a, line1) || !std::regex_match(b, line2))
+                return {};
+            auto validChecksum = [](const std::string &line) {
+                int sum = 0;
+                for (size_t i = 0; i < 68; ++i)
+                    sum += line[i] >= '0' && line[i] <= '9' ? line[i] - '0' : int(line[i] == '-');
+                return line[68] == '0' + sum % 10;
+            };
+            if (!validChecksum(a) || !validChecksum(b))
+                return {};
+
+            const int yy = std::stoi(a.substr(18, 2));
+            const int year = yy < 57 ? 2000 + yy : 1900 + yy;
+            const int day = std::stoi(a.substr(20, 3));
+            if (day < 1 || day > (year % 4 == 0 ? 366 : 365)) // TLE year range 1957..2056.
+                return {};
+            std::tm jan1{};
+            jan1.tm_year = year - 1900;
+            jan1.tm_mday = 1;
+            epoch = double(timegm(&jan1)) + (day - 1 + std::stoi(a.substr(24, 8)) / 1e8) * 86400.0;
+            if (epoch >= 0)
+                tle.time = static_cast<uint64_t>(epoch);
+            return tle;
+        }
+    } // namespace
+
+    std::optional<TLE> KeplerDBHandler::get_from_norad_time(int norad, time_t timestamp)
+    {
+        KeplerData kep;
+        const bool found = getKepler(kep, norad, timestamp);
+        if (!tle_file_override.empty())
+        {
+            double epoch = 0;
+            auto tle = readFeedTLE(h->db, norad, epoch);
+            const double target = timestamp == -1 ? getTime() : double(timestamp);
+            if (tle && (!found || std::abs(epoch - target) <= std::abs(kep.epoch - target)))
+                return tle;
+        }
+        if (found)
+            return keplerToTle(kep);
+        return {};
     }
 
     bool KeplerDBHandler::getKepler(KeplerData &kep, int norad, time_t time)
