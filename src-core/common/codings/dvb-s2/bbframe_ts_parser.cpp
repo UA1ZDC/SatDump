@@ -152,8 +152,19 @@ namespace dvbs2
             {
                 // logger->info("Resynchronizing...");
 
-                bbf += header.syncd / 8 + 1;
-                df_remaining -= header.syncd / 8 + 1;
+                // SYNCD is the bit offset of the first UP inside this data field;
+                // 0xFFFF means no UP starts here at all. df_remaining is unsigned,
+                // so an out-of-range SYNCD (corrupt header surviving the 8-bit CRC,
+                // or a stale buffer) underflows it and walks bbf out of bounds.
+                unsigned int syncd_skip = (unsigned int)header.syncd / 8 + 1;
+                if (syncd_skip > df_remaining)
+                {
+                    synched = false;
+                    continue;
+                }
+
+                bbf += syncd_skip;
+                df_remaining -= syncd_skip;
 
                 count = 0;
                 synched = true;
@@ -162,7 +173,7 @@ namespace dvbs2
                 distance = header.syncd / 8;
             }
 
-            while (df_remaining && out_p < buffer_outsize)
+            while (df_remaining && out_p + TS_SIZE <= buffer_outsize)
             {
                 if (count == 0)
                 {

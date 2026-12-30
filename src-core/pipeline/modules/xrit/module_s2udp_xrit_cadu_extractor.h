@@ -22,8 +22,8 @@ namespace satdump
                 ~S2UDPxRITCADUextractor();
                 void process();
                 void drawUI(bool window);
-                std::vector<ModuleDataType> getInputTypes();
-                std::vector<ModuleDataType> getOutputTypes();
+                // Input/output types come from FileStreamToFileStreamModule, which
+                // already advertises DATA_STREAM output. Do not narrow them here.
 
             public:
                 static std::string getID();

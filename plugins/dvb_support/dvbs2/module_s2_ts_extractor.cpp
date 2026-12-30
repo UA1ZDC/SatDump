@@ -54,7 +54,7 @@ namespace dvbs2
 
     std::vector<satdump::pipeline::ModuleDataType> S2TStoTCPModule::getInputTypes() { return {satdump::pipeline::DATA_FILE, satdump::pipeline::DATA_STREAM}; }
 
-    std::vector<satdump::pipeline::ModuleDataType> S2TStoTCPModule::getOutputTypes() { return {satdump::pipeline::DATA_FILE}; }
+    std::vector<satdump::pipeline::ModuleDataType> S2TStoTCPModule::getOutputTypes() { return {satdump::pipeline::DATA_FILE, satdump::pipeline::DATA_STREAM}; }
 
     S2TStoTCPModule::~S2TStoTCPModule() {}
 
@@ -66,6 +66,11 @@ namespace dvbs2
             filesize = 0;
         if (input_data_type == satdump::pipeline::DATA_FILE)
             data_in = std::ifstream(d_input_file, std::ios::binary);
+        if (output_data_type == satdump::pipeline::DATA_FILE)
+        {
+            d_output_file = d_output_file_hint + ".ts";
+            data_out = std::ofstream(d_output_file, std::ios::binary);
+        }
 
         logger->info("Using input bbframes " + d_input_file);
 
@@ -78,11 +83,18 @@ namespace dvbs2
 
         while (input_data_type == satdump::pipeline::DATA_FILE ? !data_in.eof() : input_active.load())
         {
-            // Read buffer
+            // Read buffer. A short/failed read leaves bb_buffer holding stale
+            // bytes -- feeding those to the TS parser walks it out of bounds.
             if (input_data_type == satdump::pipeline::DATA_FILE)
+            {
                 data_in.read((char *)bb_buffer, bbframe_size / 8);
-            else
-                input_fifo->read((uint8_t *)bb_buffer, bbframe_size / 8);
+                if (data_in.gcount() < bbframe_size / 8)
+                    break;
+            }
+            else if (input_fifo->read((uint8_t *)bb_buffer, bbframe_size / 8) < 0)
+            {
+                break; // Reader was stopped
+            }
 
             int ts_cnt = ts_extractor.work(bb_buffer, 1, ts_frames, 188 * 1000);
 
@@ -106,8 +118,9 @@ namespace dvbs2
 
         delete[] bb_buffer;
 
-        data_out.close();
         if (output_data_type == satdump::pipeline::DATA_FILE)
+            data_out.close();
+        if (input_data_type == satdump::pipeline::DATA_FILE)
             data_in.close();
     }
 

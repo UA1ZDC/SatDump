@@ -44,66 +44,99 @@ namespace satdump
 
         void LivePipeline::start(std::shared_ptr<dsp::stream<complex_t>> stream, ctpl::thread_pool &tp, bool server)
         {
-            if (server) // Server mode
+            try
             {
-                if (d_pipeline.live_cfg.server_live.size() == 0)
-                    throw satdump_exception("Pipeline does not support server mode!");
-
-                prepare_modules(d_pipeline.live_cfg.server_live);
-                d_parameters["pkt_size"] = d_pipeline.live_cfg.pkt_size;
-                prepare_module("network_server");
-            }
-            else // Normal mode
-            {
-                prepare_modules(d_pipeline.live_cfg.normal_live);
-            }
-
-            // Init first module in the chain, always a demod...
-            modules[0]->input_stream = stream;
-            modules[0]->setInputType(DATA_DSP_STREAM);
-            modules[0]->setOutputType(modules.size() > 1 ? DATA_STREAM : DATA_FILE);
-            modules[0]->output_fifo = std::make_shared<dsp::RingBuffer<uint8_t>>(1000000);
-            modules[0]->init();
-            modules[0]->input_active = true;
-            module_futs.push_back(tp.push(
-                [=](int)
+                if (server) // Server mode
                 {
-                    logger->info("Start processing...");
-                    modules[0]->process();
-                }));
+                    if (d_pipeline.live_cfg.server_live.size() == 0)
+                        throw satdump_exception("Pipeline does not support server mode!");
 
-            // Init whatever's in the middle
-            for (int i = 1; i < (int)modules.size() - 1; i++)
-            {
-                modules[i]->input_fifo = modules[i - 1]->output_fifo;
-                modules[i]->output_fifo = std::make_shared<dsp::RingBuffer<uint8_t>>(1000000);
-                modules[i]->setInputType(DATA_STREAM);
-                modules[i]->setOutputType(DATA_STREAM);
-                modules[i]->init();
-                modules[i]->input_active = true;
+                    prepare_modules(d_pipeline.live_cfg.server_live);
+                    d_parameters["pkt_size"] = d_pipeline.live_cfg.pkt_size;
+                    prepare_module("network_server");
+                }
+                else // Normal mode
+                {
+                    prepare_modules(d_pipeline.live_cfg.normal_live);
+                }
+
+                // Init first module in the chain, always a demod...
+                modules[0]->input_stream = stream;
+                modules[0]->setInputType(DATA_DSP_STREAM);
+                modules[0]->setOutputType(modules.size() > 1 ? DATA_STREAM : DATA_FILE);
+                modules[0]->output_fifo = std::make_shared<dsp::RingBuffer<uint8_t>>(1000000);
+                modules[0]->init();
+                modules[0]->input_active = true;
                 module_futs.push_back(tp.push(
-                    [=](int)
+                    [mod = modules[0]](int)
                     {
                         logger->info("Start processing...");
-                        modules[i]->process();
+                        mod->process();
                     }));
+
+                // Init whatever's in the middle
+                for (int i = 1; i < (int)modules.size() - 1; i++)
+                {
+                    modules[i]->input_fifo = modules[i - 1]->output_fifo;
+                    modules[i]->output_fifo = std::make_shared<dsp::RingBuffer<uint8_t>>(1000000);
+                    modules[i]->setInputType(DATA_STREAM);
+                    modules[i]->setOutputType(DATA_STREAM);
+                    modules[i]->init();
+                    modules[i]->input_active = true;
+                    module_futs.push_back(tp.push(
+                        [mod = modules[i]](int)
+                        {
+                            logger->info("Start processing...");
+                            mod->process();
+                        }));
+                }
+
+                // Init the last module
+                if (modules.size() > 1)
+                {
+                    int num = modules.size() - 1;
+                    modules[num]->input_fifo = modules[num - 1]->output_fifo;
+                    modules[num]->setInputType(DATA_STREAM);
+                    modules[num]->setOutputType(DATA_FILE);
+                    modules[num]->init();
+                    modules[num]->input_active = true;
+                    module_futs.push_back(tp.push(
+                        [mod = modules[num]](int)
+                        {
+                            logger->info("Start processing...");
+                            mod->process();
+                        }));
+                }
             }
-
-            // Init the last module
-            if (modules.size() > 1)
+            catch (std::exception &)
             {
-                int num = modules.size() - 1;
-                modules[num]->input_fifo = modules[num - 1]->output_fifo;
-                modules[num]->setInputType(DATA_STREAM);
-                modules[num]->setOutputType(DATA_FILE);
-                modules[num]->init();
-                modules[num]->input_active = true;
-                module_futs.push_back(tp.push(
-                    [=](int)
+                // Roll back: modules started before the failure are already running
+                // in the thread pool. Leaving them there means they outlive this
+                // object, and the next start attempt destroys them mid-flight.
+                logger->error("Live pipeline failed to start, stopping partially started modules...");
+                for (int i = 0; i < (int)module_futs.size(); i++)
+                {
+                    std::shared_ptr<ProcessingModule> mod = modules[i];
+
+                    mod->input_active = false;
+
+                    if (mod->getInputType() == DATA_DSP_STREAM)
                     {
-                        logger->info("Start processing...");
-                        modules[num]->process();
-                    }));
+                        mod->input_stream->stopReader();
+                        mod->input_stream->stopWriter();
+                    }
+                    else if (mod->getInputType() == DATA_STREAM)
+                    {
+                        mod->input_fifo->stopReader();
+                        mod->input_fifo->stopWriter();
+                    }
+
+                    mod->stop();
+                    module_futs[i].get();
+                }
+                module_futs.clear();
+                modules.clear();
+                throw;
             }
         }
 
@@ -130,10 +163,10 @@ namespace satdump
                 modules[i]->init();
                 modules[i]->input_active = true;
                 module_futs.push_back(tp.push(
-                    [=](int)
+                    [mod = modules[i]](int)
                     {
                         logger->info("Start processing...");
-                        modules[i]->process();
+                        mod->process();
                     }));
             }
 
@@ -147,10 +180,10 @@ namespace satdump
                 modules[num]->init();
                 modules[num]->input_active = true;
                 module_futs.push_back(tp.push(
-                    [=](int)
+                    [mod = modules[num]](int)
                     {
                         logger->info("Start processing...");
-                        modules[num]->process();
+                        mod->process();
                     }));
             }
         }
