@@ -241,8 +241,11 @@ namespace satdump
         logger->error(_("specify -DCMAKE_BUILD_TYPE=Release in CMake."));
 #endif
 
-        // Start task scheduler
-        taskScheduler->start_thread();
+        // Short-lived embedded consumers can use the existing local database
+        // without starting the IERS and Kepler network update thread.
+        // The default remains true for normal SatDump and continuous services.
+        if (tle_do_update_on_init)
+            taskScheduler->start_thread();
     }
 
     void exitSatDump()
