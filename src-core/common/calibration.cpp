@@ -1,24 +1,37 @@
 #include "calibration.h"
 #include <cmath>
+#include <limits>
 #include <ctime>
 #include <vector>
 
 #define c1 1.1910427e-05
 #define c2 1.4387752
-#define e_num 2.7182818
 
+// L_lambda: W m^-2 sr^-1 um^-1; output: mW m^-2 sr^-1 (cm^-1)^-1.
+// lambda[um] = 10000 / wavenumber[cm^-1]. Apply the Jacobian directly,
+// avoiding the old, incorrect inverse-Planck detour and inconsistent constants.
 double spectral_radiance_to_radiance(double L, double wavenumber)
 {
-    double c_1 = 1.191042e8;
-    double c_2 = 1.4387752e4;
-    double lamba = (1e7 / wavenumber) / 1e3;
-    double temp = c_2 / (lamba * log(c_1 / (pow(lamba, 5) * L + 1)));
-    return temperature_to_radiance(temp, wavenumber);
+    if (!std::isfinite(L) || !std::isfinite(wavenumber) || L < 0 || wavenumber <= 0)
+        return std::numeric_limits<double>::quiet_NaN();
+    return L * (1.0e7 / (wavenumber * wavenumber));
 }
 
-double temperature_to_radiance(double t, double v) { return (c1 * v * v * v) / (pow(e_num, c2 * v / t) - 1); }
+double temperature_to_radiance(double t, double v)
+{
+    if (!std::isfinite(t) || !std::isfinite(v) || t < 0 || v <= 0)
+        return std::numeric_limits<double>::quiet_NaN();
+    if (t == 0) return 0;
+    return (c1 * v * v * v) / std::expm1(c2 * v / t);
+}
 
-double radiance_to_temperature(double L, double v) { return (c2 * v) / (log(c1 * v * v * v / L + 1)); }
+double radiance_to_temperature(double L, double v)
+{
+    if (!std::isfinite(L) || !std::isfinite(v) || L < 0 || v <= 0)
+        return std::numeric_limits<double>::quiet_NaN();
+    if (L == 0) return 0;
+    return (c2 * v) / std::log1p(c1 * v * v * v / L);
+}
 
 double freq_to_wavenumber(double freq) { return 1e7 / ((299792458.0 / freq) / 10e-10); }
 

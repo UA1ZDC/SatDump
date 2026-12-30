@@ -1,4 +1,6 @@
 #pragma once
+#include <cmath>
+#include <stdexcept>
 
 // TODO : Convert from HDF to CBOR, have a proper structure!u
 
@@ -42,6 +44,33 @@ struct Coefficients_Emissive
 
 inline void from_json(const nlohmann::json &j, Coefficients_Emissive &v)
 {
+    const std::pair<const char *, size_t> sizes[] = {
+        {"epsilon_bb",160}, {"epsilon_cav",160}, {"delta_T_bb_beta",160},
+        {"delta_T_bb_delta",160}, {"A0",960}, {"A2",960}, {"RVS_TEB",960},
+        {"RVS_BB_SV_Frame_No",2}, {"sigma_RVS_EV",960}, {"NWL",160}};
+    for (const auto &entry : sizes)
+    {
+        const auto &a = j.at(entry.first);
+        if (!a.is_array() || a.size() != entry.second)
+            throw std::runtime_error(std::string("MODIS coefficients: wrong shape: ") + entry.first);
+        for (const auto &v : a)
+            if (!v.is_number() || !std::isfinite(v.get<float>()))
+                throw std::runtime_error("MODIS coefficients: nonfinite or nonnumeric element");
+    }
+    const auto &rsr = j.at("RSR"), &wl = j.at("WAVELENGTH");
+    if (!rsr.is_array() || !wl.is_array() || wl.size() != rsr.size() ||
+        (rsr.size() != 160*66 && rsr.size() != 160*49))
+        throw std::runtime_error("MODIS coefficients: invalid spectral table dimensions");
+    for (const auto *a : {&rsr, &wl})
+        for (const auto &v : *a)
+            if (!v.is_number() || !std::isfinite(v.get<float>()))
+                throw std::runtime_error("MODIS coefficients: invalid spectral coefficient");
+    for (const auto &v : j.at("RVS_BB_SV_Frame_No"))
+        if (!v.is_number_integer() || v.get<int>() < 0 || v.get<int>() >= 1354)
+            throw std::runtime_error("MODIS coefficients: invalid reference frame");
+    for (const auto &v : j.at("NWL"))
+        if (!v.is_number_integer() || v.get<int>() < 0 || v.get<int>() > int(rsr.size()/160))
+            throw std::runtime_error("MODIS coefficients: invalid RSR length");
     memcpy(v.epsilon_bb, j["epsilon_bb"].get<std::vector<float>>().data(), NUM_EMISSIVE_DETECTORS * sizeof(float));
     memcpy(v.epsilon_cav, j["epsilon_cav"].get<std::vector<float>>().data(), NUM_EMISSIVE_DETECTORS * sizeof(float));
     memcpy(v.delta_T_bb_beta, j["delta_T_bb_beta"].get<std::vector<float>>().data(), NUM_EMISSIVE_DETECTORS * sizeof(float));

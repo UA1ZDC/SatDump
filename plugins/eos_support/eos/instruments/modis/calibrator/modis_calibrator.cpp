@@ -39,6 +39,9 @@ namespace eos
             if (channel >= MODIS_BAND26_INDEX_AT_RES)
                 channel--;
 
+            if (pos_x < 0 || pos_x >= 1354 || pos_y < 0 ||
+                size_t(pos_y / 10) >= cvars.scan_data.size())
+                return CALIBRATION_INVALID_VALUE;
             auto &scaninfo = cvars.scan_data[pos_y / 10];
 
             // Calculate & Check variables we need
@@ -61,6 +64,8 @@ namespace eos
                 spos_y = bowtie_lut_1km[pos_x][spos_y];
             }
 
+            if (spos_y < 0 || spos_y > 9)
+                return CALIBRATION_INVALID_VALUE;
             int D_emiss = channel * 10 + (9 - spos_y);     // Index of emissive detector
             int F = pos_x;                                 // Current frame
             int DN_ev = px_val;                            // Detector value
@@ -128,7 +133,7 @@ namespace eos
                           cvars.RVS_1km_Emiss_EV[D_emiss][F][MS];
 
             double radiance = spectral_radiance_to_radiance(L_ev, d_pro->get_channel_wavenumber(index_channel));
-            if (std::isnan(radiance))
+            if (!std::isfinite(radiance) || radiance <= 0)
                 return CALIBRATION_INVALID_VALUE;
             else
                 return radiance;

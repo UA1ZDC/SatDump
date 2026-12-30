@@ -23,6 +23,8 @@ namespace eos
                 else
                     raw_coeffs_emmissive = loadCborFile(resources::getResourcePath("calibration/modis_emissive_table_terra.cbor"));
 
+                raw_coeffs_emmissive = select_emissive_coefficients(raw_coeffs_emmissive, is_aqua,
+                    d_products->has_product_timestamp() ? d_products->get_product_timestamp() : -1);
                 Coefficients_Emissive *Sat_CoeffsE = new Coefficients_Emissive(raw_coeffs_emmissive);
                 //  logger->trace("Loading reflective!");
                 //  Sat_CoeffsR = loadCborFile("/home/alan/Documents/SatDump_ReWork/build/reflective_table_aqua.cbor");
@@ -102,6 +104,7 @@ namespace eos
                 }
 
                 nlohmann::json finalv;
+                finalv["calibration_algorithm_version"] = 2;
                 finalv["cvars"] = cvars;
                 finalv["c_emissive"] = raw_coeffs_emmissive;
                 delete Sat_CoeffsE;
@@ -267,8 +270,7 @@ namespace eos
                                     if (rvs_corr < RVS_CORRECTION_LOWER_LIMIT ||
                                         rvs_corr > RVS_CORRECTION_UPPER_LIMIT)
                                     {
-                                        printf("OUT OF RANGE!");
-                                        return;
+                                        throw std::runtime_error("MODIS RVS: coefficient outside valid range");
                                     }
 
                                     // Fill in the calculated correction:
