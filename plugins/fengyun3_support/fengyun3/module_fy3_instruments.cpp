@@ -27,6 +27,67 @@ namespace fengyun3
 {
     namespace instruments
     {
+        // Attach the on-board (SV/BB) thermal calibration of the MERSI 250 m IR bands,
+        // with coefficients from resources/calibration/MERSI.json[sat].
+        static void attach_mersi_calibration(satdump::products::ImageProduct &prod, mersi::MERSIReader &reader, const std::string &sat)
+        {
+            try
+            {
+                if (reader.calib_scans.size() < 3)
+                {
+                    logger->warn("MERSI: no on-board calibration data, thermal bands left uncalibrated");
+                    return;
+                }
+                if (!resources::resourceExists("calibration/MERSI.json"))
+                {
+                    logger->warn("MERSI: calibration/MERSI.json missing, thermal bands left uncalibrated");
+                    return;
+                }
+                nlohmann::json tab = loadJsonFile(resources::getResourcePath("calibration/MERSI.json"));
+                if (!tab.contains(sat))
+                    return;
+                nlohmann::json &t = tab[sat];
+                if (t["ir_channels"].size() != reader.calib_ir_channels.size())
+                    return;
+                for (size_t i = 0; i < reader.calib_ir_channels.size(); i++)
+                    if (t["ir_channels"][i]["abs_index"].get<int>() != reader.calib_ir_channels[i])
+                        return;
+
+                nlohmann::json cfg;
+                cfg["satellite"] = sat;
+                cfg["source"] = t.value("source", "");
+                cfg["prt_cvd"] = t["prt_cvd"];
+                cfg["half_window"] = t.value("half_window", 10);
+                cfg["tbb_half_window"] = t.value("tbb_half_window", 20);
+                cfg["row_block_offset"] = 1;
+                cfg["ir_channels"] = t["ir_channels"];
+                nlohmann::json scans = nlohmann::json::array();
+                for (auto &cs : reader.calib_scans)
+                {
+                    nlohmann::json s;
+                    s["seg"] = cs.segment;
+                    s["side"] = cs.side;
+                    s["prt"] = std::vector<int>(cs.prt, cs.prt + 7);
+                    s["sv"] = cs.sv;
+                    s["bb"] = cs.bb;
+                    s["voc"] = cs.voc;
+                    scans.push_back(s);
+                }
+                cfg["scans"] = scans;
+                prod.set_calibration("fy3_mersi", cfg);
+                for (auto &ch : t["ir_channels"])
+                {
+                    prod.set_channel_unit(ch["abs_index"].get<int>(), CALIBRATION_ID_EMISSIVE_RADIANCE);
+                    prod.set_channel_wavenumber(ch["abs_index"].get<int>(), ch["wavenumber"].get<double>());
+                }
+                logger->info("MERSI: thermal calibration attached (%d scans, %s)", (int)reader.calib_scans.size(), sat.c_str());
+            }
+            catch (std::exception &e)
+            {
+                logger->error("MERSI: thermal calibration not attached: %s", e.what());
+            }
+        }
+
         FY3InstrumentsDecoderModule::FY3InstrumentsDecoderModule(std::string input_file, std::string output_file_hint, nlohmann::json parameters)
             : satdump::pipeline::base::FileStreamToFileStreamModule(input_file, output_file_hint, parameters),
               d_mersi_bowtie(d_parameters.contains("mersi_bowtie") ? d_parameters["mersi_bowtie"].get<bool>() : false),
@@ -697,6 +758,7 @@ namespace fengyun3
                 }
 
                 // mersi2_reader.getChannel(-1).save_img(directory + "/calib");
+                attach_mersi_calibration(mersi2_products, mersi2_reader, "fy3d");
 
                 mersi2_status = SAVING;
 
@@ -804,6 +866,7 @@ namespace fengyun3
                 }
 
                 // mersill_reader.getChannel(-1).save_img(directory + "/calib");
+                attach_mersi_calibration(mersill_products, mersill_reader, "fy3e");
 
                 mersill_status = SAVING;
 

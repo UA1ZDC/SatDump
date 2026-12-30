@@ -1,5 +1,6 @@
 #include "mersi_reader.h"
 #include "common/repack.h"
+#include <algorithm>
 
 namespace fengyun3
 {
@@ -7,6 +8,58 @@ namespace fengyun3
     {
         MERSIReader::MERSIReader()
         {
+        }
+
+        void MERSIReader::extract_calibration(int words)
+        {
+            if (calib_a <= 0 || calib_ir_channels.empty())
+                return;
+
+            const int m[3] = {3 * calib_a, 2 * calib_a, calib_a}; // SV, VOC, BB
+            int offs[3];
+            int off = 0;
+            for (int k = 0; k < 3; k++)
+            {
+                offs[k] = off;
+                off += ch_cnt_250 * 40 * m[k] + ch_cnt_1000 * 10 * (m[k] / 4);
+            }
+            if (off > words || (int)current_frame.size() < calib_prt_byte + 12)
+                return;
+
+            CalibScan cs;
+            cs.segment = segments;
+            for (int i = 0; i < 4; i++)
+            {
+                const uint8_t *b = &current_frame[calib_prt_byte + i * 3];
+                uint16_t v0 = b[0] << 4 | b[1] >> 4;
+                uint16_t v1 = (b[1] & 0xF) << 8 | b[2];
+                if (2 * i < 7)
+                    cs.prt[2 * i] = v0;
+                if (2 * i + 1 < 7)
+                    cs.prt[2 * i + 1] = v1;
+                else
+                    cs.side = v1 & 1;
+            }
+
+            std::vector<uint16_t> tmp;
+            auto median = [&](int start, int n) -> float
+            {
+                tmp.assign(repacked_calib + start, repacked_calib + start + n);
+                std::nth_element(tmp.begin(), tmp.begin() + n / 2, tmp.end());
+                return tmp[n / 2];
+            };
+
+            for (int ch : calib_ir_channels)
+            {
+                for (int det = 0; det < 40; det++)
+                {
+                    cs.sv.push_back(median(offs[0] + (ch * 40 + det) * m[0], m[0]));
+                    cs.voc.push_back(median(offs[1] + (ch * 40 + det) * m[1], m[1]));
+                    cs.bb.push_back(median(offs[2] + (ch * 40 + det) * m[2], m[2]));
+                }
+            }
+
+            calib_scans.push_back(cs);
         }
 
         MERSIReader::~MERSIReader()
@@ -23,7 +76,8 @@ namespace fengyun3
 
         void MERSIReader::process_head()
         {
-            repackBytesTo12bits(&current_frame[calib_byte_offset], current_frame.size() - (calib_byte_offset + 6), repacked_calib);
+            int calib_words = repackBytesTo12bits(&current_frame[calib_byte_offset], current_frame.size() - (calib_byte_offset + 6), repacked_calib);
+            extract_calibration(calib_words);
 
             // for (int i = 0; i < calib_length; i++)
             //     calibration[(segments + 1) * calib_length + i] = repacked_calib[i] << 4;

@@ -157,6 +157,43 @@
                 ],
                 "geocorrect": true
             }
+        },
+        {
+            "id": "cloud_top_ir",
+            "name": "Cloud Top IR — MERSI-LL 10.8 BT",
+            "expression": "ref_channel=1;temperature=(1, brightness_temperature, 183.15, 323.15);valid=(1, brightness_temperature, 0, 1000);lut=lut(lut/cal/CloudTopIR.png);lut(temperature,0,0),lut(temperature,0,1),lut(temperature,0,2),ch1>0 && valid>0",
+            "requires_calibration": true,
+            "image": {
+                "geo_correct": true
+            },
+            "recipe": {
+                "id": "mersill_cloud_top_ir",
+                "version": 1,
+                "band": "1",
+                "wavelength_um": 10.792,
+                "native_m": 250,
+                "quantity": "brightness_temperature",
+                "units": "K",
+                "range_K": [183.15, 323.15],
+                "palette": "lut/cal/CloudTopIR.png",
+                "calibration": "fy3_mersi: per-scan two-point from on-board space view and blackbody (7 thermistors) in the MERSI head frame; coefficients resources/calibration/MERSI.json",
+                "method": "Original LUT; bounded translation of temperature range to ~40% coloured pixels; unchanged width. Exact scale saved per frame.",
+                "limits": "Cloud Top IR is not cloud height or a cloud-mask retrieval. MERSI-LL blackbody thermistor curve is provisional; see validation notes."
+            },
+            "balanced_palette": {
+                "band": "1",
+                "range_K": [183.15, 323.15],
+                "palette": "lut/cal/CloudTopIR.png",
+                "target_fraction": 0.4,
+                "target_tolerance": 0.02,
+                "keep_fraction": [0.3, 0.5],
+                "max_shift_K": 20.0,
+                "step_K": 0.1,
+                "chroma_threshold_8bit": 16,
+                "histogram_bins": 16384,
+                "max_additional_clipped_fraction": 0.001
+            },
+            "save_legend": true
         }
     ]
 }
