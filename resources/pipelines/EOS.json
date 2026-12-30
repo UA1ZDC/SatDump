@@ -36,6 +36,7 @@
                 "module": "eos_instruments",
                 "parameters": {
                     "satellite": "aqua",
+                    "aqua_pv_missing": true,
                     "modis_bowtie": true
                 }
             }

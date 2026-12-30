@@ -8,6 +8,7 @@
 #include "imgui/imgui.h"
 #include "init.h"
 #include "instruments/modis/modis_histmatch.h"
+#include "instruments/modis/aqua_pv_missing.h"
 #include "logger.h"
 #include "nlohmann/json_utils.h"
 #include "products/dataset.h"
@@ -247,6 +248,19 @@ namespace eos
                 calib_cfg["vars"] = modis::precompute::precomputeVars(&modis_products, modis_reader.getCalib(), d_satellite == AQUA);
                 calib_cfg["is_aqua"] = d_satellite == AQUA;
                 calib_cfg["bowtie_lut_1km"] = bowtie_lut_1km;
+                if (d_satellite == AQUA && d_modis_bowtie && d_parameters.contains("aqua_pv_missing") && d_parameters["aqua_pv_missing"] == true)
+                {
+                    try
+                    {
+                        calib_cfg["aqua_pv_missing"] = modis::save_pv_missing(directory, bowtie_lut_1km, [&](int band) {
+                            return modis_reader.getImage1000m(band - 6);
+                        });
+                    }
+                    catch (const std::exception &e)
+                    {
+                        logger->warn(std::string("Aqua PV supplement not saved: ") + e.what());
+                    }
+                }
                 modis_products.set_calibration("eos_modis", calib_cfg);
                 for (int i = 0; i < 21; i++)
                     modis_products.set_channel_unit(i, CALIBRATION_ID_REFLECTIVE_RADIANCE);
