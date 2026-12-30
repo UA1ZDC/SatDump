@@ -1,7 +1,10 @@
 #define SATDUMP_DLL_EXPORT 1
 #include "satdump_vars.h"
 
-#if defined(__APPLE__)
+#if defined(__linux__) && !defined(__ANDROID__)
+#include <dlfcn.h>
+#include <filesystem>
+#elif defined(__APPLE__)
 #include <filesystem>
 #include <libgen.h>
 #include <mach-o/dyld.h>
@@ -70,6 +73,30 @@ namespace satdump
 #elif defined(__ANDROID__)
     std::string init_res_path() { return "./"; }
     std::string init_lib_path() { return "./"; }
+#elif defined(__linux__)
+    // Anchor the entire installation to the loaded core, including for non-SatDump hosts.
+    // Build trees without a complete release layout keep the configured search order.
+    static const std::string release_prefix = []() -> std::string
+    {
+        static char module_anchor;
+        Dl_info info{};
+        if (!dladdr(&module_anchor, &info) || !info.dli_fname)
+            return {};
+
+        std::error_code ec;
+        const auto core = std::filesystem::canonical(info.dli_fname, ec);
+        if (ec || core.parent_path().filename() != "lib")
+            return {};
+        const auto prefix = core.parent_path().parent_path();
+        if (!std::filesystem::is_directory(prefix / "lib/satdump/plugins", ec) ||
+            !std::filesystem::is_directory(prefix / "share/satdump", ec))
+            return {};
+        return prefix.string();
+    }();
+
+    bool has_release_layout() { return !release_prefix.empty(); }
+    std::string init_res_path() { return has_release_layout() ? release_prefix + "/share/satdump/" : RESOURCES_PATH; }
+    std::string init_lib_path() { return has_release_layout() ? release_prefix + "/lib/satdump/" : LIBRARIES_PATH; }
 #else
     std::string init_res_path() { return std::string(RESOURCES_PATH); }
     std::string init_lib_path() { return std::string(LIBRARIES_PATH); }

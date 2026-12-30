@@ -7,7 +7,7 @@ namespace resources
 {
     bool resourceExists(std::string resource)
     {
-        if (std::filesystem::exists("resources"))
+        if (!satdump::has_release_layout() && std::filesystem::exists("resources"))
             return std::filesystem::exists("resources/" + resource);
         else
             return std::filesystem::exists(satdump::RESPATH + "resources/" + resource);
@@ -15,7 +15,7 @@ namespace resources
 
     std::string getResourcePath(std::string resource)
     {
-        if (std::filesystem::exists("resources"))
+        if (!satdump::has_release_layout() && std::filesystem::exists("resources"))
         {
             if (!std::filesystem::exists("resources/" + resource))
                 logger->error("Resources " + resource + " does not exist!");
