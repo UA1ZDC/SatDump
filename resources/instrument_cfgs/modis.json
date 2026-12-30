@@ -1,285 +1,487 @@
 {
-    "name": "MODIS",
-    "presets": [
-        {
-            "name": "AVHRR 221 False Color",
-            "expression": "ch2, ch2, ch1",
-            "image": {
-                "geocorrect": true
-            },
-            "description": "descriptions/221.md"
-        },
-        {
-            "name": "Day Land Cloud-Fire RGB",
-            "expression": "ch7, ch2, ch1",
-            "image": {
-                "geocorrect": true
-            }
-        },
-        {
-            "name": "True Color",
-            "expression": "ch1, ch4, ch3",
-            "image": {
-                "filters": [
-                    [
-                        "white_balance",
-                        [
-                            true,
-                            null
-                        ]
-                    ]
-                ],
-                "geocorrect": true
-            },
-            "description": "descriptions/TrueColor.md"
-        },
-        {
-            "name": "MODIS 221/143 Mix",
-            "expression": "(ch2 + ch1) / 2, (ch2 + ch4) / 2, (ch1 + ch3) / 2",
-            "image": {
-                "filters": [
-                    [
-                        "white_balance",
-                        [
-                            true,
-                            null
-                        ]
-                    ]
-                ],
-                "geocorrect": true
-            }
-        },
-        {
-            "name": "Day Microphysics",
-            "expression": "ch17, ch22^2.5, ch31",
-            "image": {
-                "filters": [
-                    [
-                        "equalize",
-                        [
-                            true,
-                            {
-                                "per_channel": true
-                            }
-                        ]
-                    ],
-                    [
-                        "white_balance",
-                        [
-                            true,
-                            null
-                        ]
-                    ]
-                ],
-                "geocorrect": true
-            },
-            "description": "descriptions/DayMicro.md"
-        },
-        {
-            "name": "CIR (Color Infrared)",
-            "expression": "ch2, ch1, ch4",
-            "image": {
-                "filters": [
-                    [
-                        "equalize",
-                        {
-                            "per_channel": true
-                        }
-                    ]
-                ],
-                "geocorrect": true
-            },
-            "description": "descriptions/CIR.md"
-        },
-        {
-            "name": "Geology",
-            "expression": "ch7, ch6, ch3",
-            "image": {
-                "filters": [
-                    [
-                        "equalize",
-                        {
-                            "per_channel": true
-                        }
-                    ]
-                ],
-                "geocorrect": true
-            },
-            "description": "descriptions/Geology.md"
-        },
-        {
-            "name": "Agriculture",
-            "expression": "ch6, ch2, ch3",
-            "image": {
-                "filters": [
-                    [
-                        "equalize",
-                        {
-                            "per_channel": true
-                        }
-                    ]
-                ],
-                "geocorrect": true
-            },
-            "description": "descriptions/Agriculture.md"
-        },
-        {
-            "name": "Bathymetric",
-            "expression": "ch1, ch4, ch9",
-            "image": {
-                "filters": [
-                    [
-                        "equalize",
-                        {
-                            "per_channel": true
-                        }
-                    ]
-                ],
-                "geocorrect": true
-            },
-            "description": "descriptions/Bathymetric.md"
-        },
-        {
-            "name": "AVHRR 543b IR False Color",
-            "expression": "cch32=(32, reflective_radiance, , ); cch31=(31, reflective_radiance, , ); cch20=(20, reflective_radiance, , ); 1-cch32, 1-cch31, 1-cch20",
-            "image": {
-                "filters": [
-                    [
-                        "equalize",
-                        {
-                            "per_channel": true
-                        }
-                    ]
-                ],
-                "geocorrect": true
-            },
-            "description": "descriptions/543b.md"
-        },
-        {
-            "name": "Night Microphysics",
-            "expression": "cch32=(32, brightness_temperature, 200, 400); cch31=(31, brightness_temperature, 200, 400); cch20=(20, brightness_temperature, 200, 400); 1-(3/200-cch32+cch31)*(200/10.5), 1-(7/200-cch31+cch20)*(200/9.9), ((cch31*200+200-243.7)/(293.2-243.7))",
-            "image": {
-                "geocorrect": true
-            },
-            "description": "descriptions/NightMicro.md"
-        },
-        {
-            "name": "Dust RGB",
-            "expression": "cch32=(32, brightness_temperature, 170, 400); cch31=(31, brightness_temperature, 170, 400); cch29=(29, brightness_temperature, 170, 400); (((cch32-cch31)+0.0173913043478261)/0.0260869565217391), ((cch31-cch29)/0.0652173913043478)^0.4, ((cch31-0.395652173913043)/0.121739130434783)",
-            "image": {
-                "geocorrect": true
-            },
-            "description": "descriptions/NightMicro.md"
-        },
-        {
-            "name": "24hour Microphysics RGB",
-            "expression": "cch32=(32, brightness_temperature, 170, 400); cch31=(31, brightness_temperature, 170, 400); cch29=(29, brightness_temperature, 170, 400); ((cch32-cch31)+0.0173913043478261)/0.0260869565217391, ((cch31-cch29)/0.0260869565217391)^0.833333333333333, (cch31+0.339130434782609)/0.239130434782609",
-            "image": {
-                "geocorrect": true
-            },
-            "description": "descriptions/NightMicro.md"
-        },
-        {
-            "name": "Differential Water Vapor RGB",
-            "expression": "cch28=(28, brightness_temperature, 180, 400); cch27=(27, brightness_temperature, 180, 400); ((cch28-cch27+0.01363636363)/0.15)^3.86548125242,((cch28-0.15068181818)/0.29545454545)^2.5,((cch27-0.12954545454)/0.1609090909)^2.5"
-        }, /*
-        {
-            "name": "MeCIDA T6a Cirrus Detection (full)",
-            "expression": "cch3=(3, reflective_radiance, 0.000000, 16.850000);cch2=(2, reflective_radiance, 0.000000, 20.240000);cch1=(1, reflective_radiance, 0.000000, 17.760000);cch11=(11, brightness_temperature, 000.000000, 1000.000000);cch8=(8, brightness_temperature, 000.000000, 1000.000000);(cch8-cch11) > -0.0007 ? cch8 < 0.258 ? 0 : cch3  : cch3,(cch8-cch11) > -0.0007 ? cch8 < 0.258 ? 1 : cch2  : cch2,(cch8-cch11) > -0.0007 ? cch8 < 0.258 ? 1 : cch1  : cch1",
-"image": {
+  "name": "MODIS",
+  "presets": [
+    {
+      "name": "AVHRR 221 False Color",
+      "expression": "ch2, ch2, ch1",
+      "image": {
+        "geo_correct": true,
+        "geocorrect": true
+      },
+      "description": "descriptions/221.md"
+    },
+    {
+      "name": "Day Land Cloud-Fire RGB",
+      "expression": "ch7, ch2, ch1",
+      "image": {
+        "geo_correct": true,
+        "geocorrect": true
+      }
+    },
+    {
+      "name": "True Color",
+      "expression": "ch1, ch4, ch3",
+      "image": {
+        "white_balance": true,
+        "geo_correct": true,
+        "geocorrect": true,
         "filters": [
-            [
-                "remove_background",
-                [
-                    true,
-                    null
-                ]
-            ]
+          [
+            "white_balance",
+            null
+          ]
         ]
-    }
-        },*/
-        {
-            "name": "MeCIDA T6a Cirrus Detection (transparent)",
-            "expression": "cch11=(33, brightness_temperature, 000.000000, 1000.000000);cch8=(30, brightness_temperature, 000.000000, 1000.000000);0, (cch8-cch11) > -0.0007 ? cch8 < 0.258 ? 1 : 0 : 0, (cch8-cch11) > -0.0007 ? cch8 < 0.258 ? 1 : 0 : 0,(cch8-cch11) > -0.0007 ? cch8 < 0.258 ? 1 : 0 : 0",
-            "image": {
-                "filters": [
-                    [
-                        "remove_background",
-                        [
-                            true,
-                            null
-                        ]
-                    ]
-                ]
+      },
+      "description": "descriptions/TrueColor.md"
+    },
+    {
+      "name": "MODIS 221/143 Mix",
+      "expression": "(ch2 + ch1) / 2, (ch2 + ch4) / 2, (ch1 + ch3) / 2",
+      "image": {
+        "white_balance": true,
+        "geo_correct": true,
+        "geocorrect": true,
+        "filters": [
+          [
+            "white_balance",
+            null
+          ]
+        ]
+      }
+    },
+    {
+      "name": "Day Microphysics",
+      "expression": "ch17, ch22^2.5, ch31",
+      "image": {
+        "individual_equalize": true,
+        "white_balance": true,
+        "geo_correct": true,
+        "geocorrect": true,
+        "filters": [
+          [
+            "equalize",
+            {
+              "per_channel": true
             }
-        }
-    ],
-    "default": {
-        "calibration_ranges": {
-            "20": {
-                "min": 0.05,
-                "max": 2.0
-            },
-            "21": {
-                "min": 0.01,
-                "max": 2.30
-            },
-            "22": {
-                "min": 0.01,
-                "max": 2.20
-            },
-            "23": {
-                "min": 0.01,
-                "max": 2.20
-            },
-            "24": {
-                "min": 0,
-                "max": 0.40
-            },
-            "25": {
-                "min": 0.01,
-                "max": 1.50
-            },
-            "27": {
-                "min": 0,
-                "max": 6
-            },
-            "28": {
-                "min": 0.02,
-                "max": 20
-            },
-            "29": {
-                "min": 5.0,
-                "max": 100
-            },
-            "30": {
-                "min": 10,
-                "max": 120
-            },
-            "31": {
-                "min": 10,
-                "max": 120
-            },
-            "32": {
-                "min": 10,
-                "max": 150
-            },
-            "33": {
-                "min": 20,
-                "max": 100
-            },
-            "34": {
-                "min": 20,
-                "max": 90
-            },
-            "35": {
-                "min": 20,
-                "max": 90
-            },
-            "36": {
-                "min": 20,
-                "max": 60
+          ],
+          [
+            "white_balance",
+            null
+          ]
+        ]
+      },
+      "description": "descriptions/DayMicro.md"
+    },
+    {
+      "name": "CIR (Color Infrared)",
+      "expression": "ch2, ch1, ch4",
+      "image": {
+        "individual_equalize": true,
+        "geo_correct": true,
+        "geocorrect": true,
+        "filters": [
+          [
+            "equalize",
+            {
+              "per_channel": true
             }
-        }
+          ]
+        ]
+      },
+      "description": "descriptions/CIR.md"
+    },
+    {
+      "name": "Geology",
+      "expression": "ch7, ch6, ch3",
+      "image": {
+        "individual_equalize": true,
+        "geo_correct": true,
+        "geocorrect": true,
+        "filters": [
+          [
+            "equalize",
+            {
+              "per_channel": true
+            }
+          ]
+        ]
+      },
+      "description": "descriptions/Geology.md"
+    },
+    {
+      "name": "Agriculture",
+      "expression": "ch6, ch2, ch3",
+      "image": {
+        "individual_equalize": true,
+        "geo_correct": true,
+        "geocorrect": true,
+        "filters": [
+          [
+            "equalize",
+            {
+              "per_channel": true
+            }
+          ]
+        ]
+      },
+      "description": "descriptions/Agriculture.md"
+    },
+    {
+      "name": "Bathymetric",
+      "expression": "ch1, ch4, ch9",
+      "image": {
+        "individual_equalize": true,
+        "geo_correct": true,
+        "geocorrect": true,
+        "filters": [
+          [
+            "equalize",
+            {
+              "per_channel": true
+            }
+          ]
+        ]
+      },
+      "description": "descriptions/Bathymetric.md"
+    },
+    {
+      "name": "AVHRR 543b IR False Color",
+      "expression": "cch32=(32, reflective_radiance, , ); cch31=(31, reflective_radiance, , ); cch20=(20, reflective_radiance, , ); 1-cch32, 1-cch31, 1-cch20",
+      "image": {
+        "individual_equalize": true,
+        "geo_correct": true,
+        "geocorrect": true,
+        "filters": [
+          [
+            "equalize",
+            {
+              "per_channel": true
+            }
+          ]
+        ]
+      },
+      "description": "descriptions/543b.md"
+    },
+    {
+      "name": "Night Microphysics",
+      "expression": "cch32=(32, brightness_temperature, 0, 500); cch31=(31, brightness_temperature, 0, 500); cch20=(20, brightness_temperature, 0, 500); cchsun=(31, sun_angle, -90, 90); min(1,max(0,((500*(cch32-cch31)+4)/6))), min(1,max(0,(500*(cch31-cch20)/6)))^0.5, min(1,max(0,((500*cch31-243)/50))), ((cch20>0) && (cch31>0) && (cch32>0))",
+      "image": {
+        "geo_correct": true,
+        "geocorrect": true
+      },
+      "description": "descriptions/MODIS-Night.md",
+      "recipe": {
+        "id": "modis_night_fog_satpy",
+        "version": 2,
+        "unit": "K",
+        "input_type": "brightness_temperature",
+        "channels": [
+          [
+            32,
+            31
+          ],
+          [
+            31,
+            20
+          ],
+          [
+            31
+          ]
+        ],
+        "range_min": [
+          -4,
+          0,
+          243
+        ],
+        "range_max": [
+          2,
+          6,
+          293
+        ],
+        "gamma": [
+          1,
+          2,
+          1
+        ],
+        "gamma_convention": "output=clip((value-min)/(max-min),0,1)^(1/gamma)",
+        "illumination": {
+          "implementation": "No solar-angle alpha mask. Daytime display retained; solar contribution changes interpretation."
+        },
+        "no_data": "Required calibrated BT unavailable/nonpositive; no day/night exclusion.",
+        "source": [
+          "https://raw.githubusercontent.com/pytroll/satpy/main/satpy/etc/composites/modis.yaml",
+          "https://raw.githubusercontent.com/pytroll/satpy/main/satpy/etc/enhancements/generic.yaml"
+        ],
+        "auto_contrast": false
+      },
+      "save_legend": true
+    },
+    {
+      "name": "Dust RGB",
+      "expression": "cch32=(32, brightness_temperature, 0, 500); cch31=(31, brightness_temperature, 0, 500); cch29=(29, brightness_temperature, 0, 500); min(1,max(0,((500*(cch32-cch31)+4)/6))), min(1,max(0,(500*(cch31-cch29)/15)))^0.4, min(1,max(0,((500*cch31-261)/28))), ((cch29>0 && cch29<1) && (cch31>0 && cch31<1) && (cch32>0 && cch32<1))",
+      "image": {
+        "geo_correct": true,
+        "geocorrect": true
+      },
+      "description": "descriptions/MODIS-Dust.md",
+      "recipe": {
+        "id": "modis_dust_eumetsat",
+        "version": 2,
+        "unit": "K",
+        "input_type": "brightness_temperature",
+        "channels": [
+          [
+            32,
+            31
+          ],
+          [
+            31,
+            29
+          ],
+          [
+            31
+          ]
+        ],
+        "range_min": [
+          -4,
+          0,
+          261
+        ],
+        "range_max": [
+          2,
+          15,
+          289
+        ],
+        "gamma": [
+          1,
+          2.5,
+          1
+        ],
+        "gamma_convention": "output=clip((value-min)/(max-min),0,1)^(1/gamma)",
+        "no_data": "transparent if any required calibrated BT is outside (0,500) K or invalid",
+        "source": "https://rammb2.cira.colostate.edu/research/goes-r/proving_ground/cira_product_list/msg-based_rgb_dust_product/",
+        "auto_contrast": false
+      }
+    },
+    {
+      "name": "24hour Microphysics RGB",
+      "expression": "cch32=(32, brightness_temperature, 170, 400); cch31=(31, brightness_temperature, 170, 400); cch29=(29, brightness_temperature, 170, 400); ((cch32-cch31)+0.0173913043478261)/0.0260869565217391, ((cch31-cch29)/0.0260869565217391)^0.833333333333333, (cch31+0.339130434782609)/0.239130434782609",
+      "image": {
+        "geo_correct": true,
+        "geocorrect": true
+      },
+      "description": "descriptions/NightMicro.md"
+    },
+    {
+      "name": "Differential Water Vapor RGB",
+      "expression": "cch28=(28, brightness_temperature, 180, 400); cch27=(27, brightness_temperature, 180, 400); ((cch28-cch27+0.01363636363)/0.15)^3.86548125242,((cch28-0.15068181818)/0.29545454545)^2.5,((cch27-0.12954545454)/0.1609090909)^2.5"
+    },
+    {
+      "name": "MeCIDA T6a Cirrus Detection (transparent)",
+      "expression": "cch11=(33, brightness_temperature, 000.000000, 1000.000000);cch8=(30, brightness_temperature, 000.000000, 1000.000000);0, (cch8-cch11) > -0.0007 ? cch8 < 0.258 ? 1 : 0 : 0, (cch8-cch11) > -0.0007 ? cch8 < 0.258 ? 1 : 0 : 0,(cch8-cch11) > -0.0007 ? cch8 < 0.258 ? 1 : 0 : 0",
+      "image": {
+        "remove_background": true,
+        "filters": [
+          [
+            "remove_background",
+            null
+          ]
+        ]
+      }
+    },
+    {
+      "id": "cloud_top_ir",
+      "name": "Cloud Top IR — MODIS 31 BT",
+      "expression": "ref_channel=31;temperature=(31, brightness_temperature, 183.15, 323.15);valid=(31, brightness_temperature, 0, 1000);lut=lut(lut/cal/CloudTopIR.png);lut(temperature,0,0),lut(temperature,0,1),lut(temperature,0,2),ch31>0 && valid>0",
+      "requires_calibration": true,
+      "recipe": {
+        "id": "modis_cloud_top_ir",
+        "version": 2,
+        "band": "31",
+        "wavelength_um": 11.03,
+        "native_m": 1000,
+        "quantity": "brightness_temperature",
+        "units": "K",
+        "range_K": [
+          183.15,
+          323.15
+        ],
+        "palette": "lut/cal/CloudTopIR.png",
+        "method": "Original LUT; bounded translation of temperature range to ~40% coloured pixels; unchanged width. Exact scale saved per frame.",
+        "limits": "Cloud Top IR is not cloud height or a cloud-mask retrieval. Water Vapor BT is not water content. Modern MODIS calibration remains incomplete without PV LWIR correction."
+      },
+      "balanced_palette": {
+        "band": "31",
+        "range_K": [
+          183.15,
+          323.15
+        ],
+        "palette": "lut/cal/CloudTopIR.png",
+        "target_fraction": 0.4,
+        "target_tolerance": 0.02,
+        "keep_fraction": [
+          0.3,
+          0.5
+        ],
+        "max_shift_K": 20.0,
+        "step_K": 0.1,
+        "chroma_threshold_8bit": 16,
+        "histogram_bins": 16384,
+        "max_additional_clipped_fraction": 0.001
+      },
+      "save_legend": true
+    },
+    {
+      "id": "water_vapor_27",
+      "name": "Water Vapor — MODIS 27 BT",
+      "expression": "ref_channel=27;temperature=(27, brightness_temperature, 165.15, 328.15);valid=(27, brightness_temperature, 0, 1000);lut=lut(lut/cal/RAMSDIS_WV+55-108.png);lut(temperature,0,0),lut(temperature,0,1),lut(temperature,0,2),ch27>0 && valid>0",
+      "requires_calibration": true,
+      "recipe": {
+        "id": "modis_water_vapor_27",
+        "version": 2,
+        "band": "27",
+        "wavelength_um": 6.715,
+        "native_m": 1000,
+        "quantity": "brightness_temperature",
+        "units": "K",
+        "range_K": [
+          165.15,
+          328.15
+        ],
+        "palette": "lut/cal/RAMSDIS_WV+55-108.png",
+        "method": "Original LUT; bounded translation of temperature range to ~40% coloured pixels; unchanged width. Exact scale saved per frame.",
+        "limits": "Cloud Top IR is not cloud height or a cloud-mask retrieval. Water Vapor BT is not water content. Modern MODIS calibration remains incomplete without PV LWIR correction."
+      },
+      "balanced_palette": {
+        "band": "27",
+        "range_K": [
+          165.15,
+          328.15
+        ],
+        "palette": "lut/cal/RAMSDIS_WV+55-108.png",
+        "target_fraction": 0.4,
+        "target_tolerance": 0.02,
+        "keep_fraction": [
+          0.3,
+          0.5
+        ],
+        "max_shift_K": 20.0,
+        "step_K": 0.1,
+        "chroma_threshold_8bit": 16,
+        "histogram_bins": 16384,
+        "max_additional_clipped_fraction": 0.001
+      },
+      "save_legend": true
+    },
+    {
+      "id": "water_vapor_28",
+      "name": "Water Vapor — MODIS 28 BT",
+      "expression": "ref_channel=28;temperature=(28, brightness_temperature, 165.15, 328.15);valid=(28, brightness_temperature, 0, 1000);lut=lut(lut/cal/RAMSDIS_WV+55-108.png);lut(temperature,0,0),lut(temperature,0,1),lut(temperature,0,2),ch28>0 && valid>0",
+      "requires_calibration": true,
+      "recipe": {
+        "id": "modis_water_vapor_28",
+        "version": 2,
+        "band": "28",
+        "wavelength_um": 7.325,
+        "native_m": 1000,
+        "quantity": "brightness_temperature",
+        "units": "K",
+        "range_K": [
+          165.15,
+          328.15
+        ],
+        "palette": "lut/cal/RAMSDIS_WV+55-108.png",
+        "method": "Original LUT; bounded translation of temperature range to ~40% coloured pixels; unchanged width. Exact scale saved per frame.",
+        "limits": "Cloud Top IR is not cloud height or a cloud-mask retrieval. Water Vapor BT is not water content. Modern MODIS calibration remains incomplete without PV LWIR correction."
+      },
+      "balanced_palette": {
+        "band": "28",
+        "range_K": [
+          165.15,
+          328.15
+        ],
+        "palette": "lut/cal/RAMSDIS_WV+55-108.png",
+        "target_fraction": 0.4,
+        "target_tolerance": 0.02,
+        "keep_fraction": [
+          0.3,
+          0.5
+        ],
+        "max_shift_K": 20.0,
+        "step_K": 0.1,
+        "chroma_threshold_8bit": 16,
+        "histogram_bins": 16384,
+        "max_additional_clipped_fraction": 0.001
+      },
+      "save_legend": true
     }
+  ],
+  "default": {
+    "calibration_ranges": {
+      "20": {
+        "min": 0.05,
+        "max": 2.0
+      },
+      "21": {
+        "min": 0.01,
+        "max": 2.3
+      },
+      "22": {
+        "min": 0.01,
+        "max": 2.2
+      },
+      "23": {
+        "min": 0.01,
+        "max": 2.2
+      },
+      "24": {
+        "min": 0,
+        "max": 0.4
+      },
+      "25": {
+        "min": 0.01,
+        "max": 1.5
+      },
+      "27": {
+        "min": 0,
+        "max": 6
+      },
+      "28": {
+        "min": 0.02,
+        "max": 20
+      },
+      "29": {
+        "min": 5.0,
+        "max": 100
+      },
+      "30": {
+        "min": 10,
+        "max": 120
+      },
+      "31": {
+        "min": 10,
+        "max": 120
+      },
+      "32": {
+        "min": 10,
+        "max": 150
+      },
+      "33": {
+        "min": 20,
+        "max": 100
+      },
+      "34": {
+        "min": 20,
+        "max": 90
+      },
+      "35": {
+        "min": 20,
+        "max": 90
+      },
+      "36": {
+        "min": 20,
+        "max": 60
+      }
+    }
+  }
 }
