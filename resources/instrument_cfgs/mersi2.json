@@ -197,6 +197,7 @@
         },
         {
             "name": "NO enhancement (Uncalibrated)",
+            "autogen": false,
             "expression": "lut=lut(lut/WXtoImg-NO_mod_meteor.png);lut(ch5, ch6, 0), lut(ch5, ch6, 1), lut(ch5, ch6, 2)",
             "image": {
                 "filters": [
@@ -215,6 +216,7 @@
         },
         {
             "name": "7.35 µm Uncalibrated Water Vapor",
+            "autogen": false,
             "expression": "cch12=(12, equalized, 0, 0);lut=lut(lut/cal/purpleorange.png);lut(cch12, 0, 0), lut(cch12,0,1), lut(cch12,0,2)",
             "image": {
                 "filters": [

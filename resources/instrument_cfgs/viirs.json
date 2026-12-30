@@ -255,6 +255,7 @@
     },
     {
       "name": "AVHRR 543b IR False Color",
+      "autogen": false,
       "expression": "ref_channel=m16;chm16, chm15, chm12, chm16>0 && chm15>0 && chm12>0",
       "image": {
         "individual_equalize": true,
@@ -306,6 +307,7 @@
     },
     {
       "name": "CIR (Color Infrared)",
+      "autogen": false,
       "expression": "ref_channel=i2;solar=(i2, sun_angle, -90, 90);chi2, chi1, chm4, chi2>0 && chi1>0 && chm4>0 && (solar>0.5)",
       "image": {
         "individual_equalize": true,
@@ -356,6 +358,7 @@
     },
     {
       "name": "Cirrus 1.378µm M9 (Uncalibrated, Day)",
+      "autogen": false,
       "expression": "ref_channel=m9;solar=(m9, sun_angle, -90, 90);chm9, chm9, chm9, chm9>0 && (solar>0.5)",
       "image": {
         "equalize": true,
