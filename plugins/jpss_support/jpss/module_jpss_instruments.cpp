@@ -302,6 +302,21 @@ namespace jpss
                     proj_cfg["ephemeris"] = att_ephem.getEphem();
                 viirs_products.set_proj_cfg_tle_timestamps(proj_cfg, satellite_tle, viirs_reader_imaging[0].timestamps); // All the same now. Merge to a single "timestamps"?
 
+                // One time origin for every VIIRS channel. Each channel loses a different
+                // set of scans, so anchoring each on its own first surviving scan put them
+                // on different row grids while they all shared one projection config -
+                // measured at 23.7 and 46.6 km apart on the ground. See getImage().
+                double viirs_pass_t0 = -1;
+                {
+                    auto note = [&](const std::vector<viirs::VIIRS_Segment> &segs) {
+                        if (!segs.empty() && (viirs_pass_t0 < 0 || segs[0].timestamp < viirs_pass_t0))
+                            viirs_pass_t0 = segs[0].timestamp;
+                    };
+                    for (int i = 0; i < 5; i++) note(viirs_reader_imaging[i].segments);
+                    for (int i = 0; i < 16; i++) note(viirs_reader_moderate[i].segments);
+                    for (int i = 0; i < 3; i++) note(viirs_reader_dnb[i].segments);
+                }
+
                 auto points_viirs_normal_ch =
                     viirs::calculateVIIRSViewAnglePoints(false, getValueOrDefault(norm_cfg["is_n20"], false), norm_cfg["scan_angle"], getValueOrDefault(norm_cfg["roll_offset"], 0.0));
                 auto points_viirs_dnb_ch =
@@ -312,7 +327,7 @@ namespace jpss
                     if (viirs_reader_imaging[i].segments.size() > 0)
                     {
                         logger->info("I" + std::to_string(i + 1) + "...");
-                        image::Image viirs_image = viirs_reader_imaging[i].getImage();
+                        image::Image viirs_image = viirs_reader_imaging[i].getImage(viirs_pass_t0);
                         viirs_image = image::bowtie::correctGenericBowTie(viirs_image, 1, viirs_reader_imaging[i].channelSettings.zoneHeight, alpha, beta);
                         viirs_imaging_status[i] = SAVING;
 
@@ -327,7 +342,7 @@ namespace jpss
                     if (viirs_reader_moderate[i].segments.size() > 0)
                     {
                         logger->info("M" + std::to_string(i + 1) + "...");
-                        image::Image viirs_image = viirs_reader_moderate[i].getImage();
+                        image::Image viirs_image = viirs_reader_moderate[i].getImage(viirs_pass_t0);
                         viirs_image = image::bowtie::correctGenericBowTie(viirs_image, 1, viirs_reader_moderate[i].channelSettings.zoneHeight, alpha, beta);
                         viirs_moderate_status[i] = SAVING;
 
@@ -342,7 +357,7 @@ namespace jpss
                 {
                     logger->info("DNB...");
 
-                    viirs_products.images.push_back({21, "VIIRS-DNB", "dnb", viirs_reader_dnb[0].getImage(), 16, satdump::ChannelTransform().init_affine_interpx(1, 2, 0, 1, points_viirs_dnb_ch)});
+                    viirs_products.images.push_back({21, "VIIRS-DNB", "dnb", viirs_reader_dnb[0].getImage(viirs_pass_t0), 16, satdump::ChannelTransform().init_affine_interpx(1, 2, 0, 1, points_viirs_dnb_ch)});
                 }
 
                 if (viirs_reader_dnb[1].segments.size() > 0)
@@ -350,7 +365,7 @@ namespace jpss
                     logger->info("DNB MGS...");
 
                     viirs_products.images.push_back(
-                        {22, "VIIRS-DNB-MGS", "dnbmgs", viirs_reader_dnb[1].getImage(), 16, satdump::ChannelTransform().init_affine_interpx(1, 2, 0, 1, points_viirs_dnb_ch)});
+                        {22, "VIIRS-DNB-MGS", "dnbmgs", viirs_reader_dnb[1].getImage(viirs_pass_t0), 16, satdump::ChannelTransform().init_affine_interpx(1, 2, 0, 1, points_viirs_dnb_ch)});
                 }
 
                 if (viirs_reader_dnb[2].segments.size() > 0)
@@ -358,7 +373,7 @@ namespace jpss
                     logger->info("DNB LGS...");
 
                     viirs_products.images.push_back(
-                        {23, "VIIRS-DNB-LGS", "dnblgs", viirs_reader_dnb[2].getImage(), 16, satdump::ChannelTransform().init_affine_interpx(1, 2, 0, 1, points_viirs_dnb_ch)});
+                        {23, "VIIRS-DNB-LGS", "dnblgs", viirs_reader_dnb[2].getImage(viirs_pass_t0), 16, satdump::ChannelTransform().init_affine_interpx(1, 2, 0, 1, points_viirs_dnb_ch)});
                 }
                 viirs_dnb_status = DONE;
 

@@ -74,7 +74,11 @@ namespace jpss
             void differentialDecode(VIIRSReader &channelSource, int decimation);
 
             std::vector<double> timestamps;
-            image::Image getImage();
+            // pass_t0: timestamp of the FIRST scan of the whole pass, shared by every
+            // channel. Scan rows are indexed from it, so channels that lost different
+            // scans still land on the same time grid. Negative = fall back to this
+            // channel's own first scan (single-channel use only).
+            image::Image getImage(double pass_t0 = -1);
         };
     } // namespace viirs
 } // namespace jpss
