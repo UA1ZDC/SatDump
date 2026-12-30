@@ -28,3 +28,4 @@ plugins/external
 *.orig
 *.rej
 /satdump_cfg.json.bak.mappi-overlay
+*.po~
