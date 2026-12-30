@@ -3,6 +3,7 @@
   "presets": [
     {
       "name": "AVHRR 221 False Color",
+      "autogen": false,
       "expression": "ch2, ch2, ch1",
       "image": {
         "geo_correct": true,
@@ -51,6 +52,7 @@
     },
     {
       "name": "Day Microphysics",
+      "autogen": false,
       "expression": "ch17, ch22^2.5, ch31",
       "image": {
         "individual_equalize": true,
@@ -146,6 +148,7 @@
     },
     {
       "name": "AVHRR 543b IR False Color",
+      "autogen": false,
       "expression": "cch32=(32, reflective_radiance, , ); cch31=(31, reflective_radiance, , ); cch20=(20, reflective_radiance, , ); 1-cch32, 1-cch31, 1-cch20",
       "image": {
         "individual_equalize": true,
@@ -265,6 +268,7 @@
     },
     {
       "name": "24hour Microphysics RGB",
+      "autogen": false,
       "expression": "cch32=(32, brightness_temperature, 170, 400); cch31=(31, brightness_temperature, 170, 400); cch29=(29, brightness_temperature, 170, 400); ((cch32-cch31)+0.0173913043478261)/0.0260869565217391, ((cch31-cch29)/0.0260869565217391)^0.833333333333333, (cch31+0.339130434782609)/0.239130434782609",
       "image": {
         "geo_correct": true,

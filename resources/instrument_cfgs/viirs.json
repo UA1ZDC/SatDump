@@ -3,10 +3,12 @@
   "presets": [
     {
       "name": "VIIRS I321/I221 Mix",
+      "autogen": false,
       "expression": "sm=(i3, sun_angle, 0.000000, 8.000000);sm*((chi3 * 0.4 + chi2 * 0.6) * 4 - 0.2) + (1-sm)*(1-chi5), sm*(chi2 * 4 - 0.2) + (1-sm)*(1-chi5), sm*(chi1 * 4 - 0.2) + (1-sm)*(1-chi5)"
     },
     {
       "name": "Urban False Color",
+      "autogen": false,
       "expression": "sm=(m11, sun_angle, 0.000000, 8.000000);sm*(chm11) + (1-sm)*(1-chm15), sm*(chm10) + (1-sm)*(1-chm15), sm*(chm5) + (1-sm)*(1-chm15)",
       "image": {
         "individual_equalize": true,
@@ -23,6 +25,7 @@
     },
     {
       "name": "Night Microphysics",
+      "autogen": false,
       "expression": "chi5-chi4,chi4-chi3,chi4",
       "image": {
         "individual_equalize": true,
@@ -44,6 +47,7 @@
     },
     {
       "name": "Day Microphysics",
+      "autogen": false,
       "expression": "sm=(i1, sun_angle, 0.000000, 8.000000);sm*(chi1) + (1-sm)*(1-chi5), sm*(chi3^2.5) + (1-sm)*(1-chi5), sm*(chi4) + (1-sm)*(1-chi5)",
       "image": {
         "individual_equalize": true,
@@ -60,6 +64,7 @@
     },
     {
       "name": "Agriculture",
+      "autogen": false,
       "expression": "sm=(m10, sun_angle, 0.000000, 8.000000);sm*(chm10) + (1-sm)*(1-chm15), sm*(chm7) + (1-sm)*(1-chm15), sm*(chm3) + (1-sm)*(1-chm15)",
       "image": {
         "equalize": true,
@@ -81,6 +86,7 @@
     },
     {
       "name": "Geology",
+      "autogen": false,
       "expression": "sm=(m11, sun_angle, 0.000000, 8.000000);sm*(chm11) + (1-sm)*(1-chm15), sm*(chm10) + (1-sm)*(1-chm15), sm*(chm3) + (1-sm)*(1-chm15)",
       "image": {
         "individual_equalize": true,
@@ -102,6 +108,7 @@
     },
     {
       "name": "Bathymetric",
+      "autogen": false,
       "expression": "sm=(m5, sun_angle, 0.000000, 8.000000);sm*(chm5) + (1-sm)*(1-chm15), sm*(chm4) + (1-sm)*(1-chm15), sm*(chm1) + (1-sm)*(1-chm15)",
       "image": {
         "equalize": true,
@@ -118,6 +125,7 @@
     },
     {
       "name": "Cloud Type RGB",
+      "autogen": false,
       "expression": "sm=(m9, sun_angle, 0.000000, 8.000000);sm*(chm9^1.5) + (1-sm)*(1-chm15), sm*(chm5^0.75) + (1-sm)*(1-chm15), sm*(chm10) + (1-sm)*(1-chm15)",
       "image": {
         "individual_equalize": true,
@@ -134,6 +142,7 @@
     },
     {
       "name": "Cloud Phase RGB",
+      "autogen": false,
       "expression": "sm=(m10, sun_angle, 0.000000, 8.000000);sm*(chm10) + (1-sm)*(1-chm15), sm*(chm11) + (1-sm)*(1-chm15), sm*(chm5) + (1-sm)*(1-chm15)",
       "image": {
         "individual_equalize": true,
@@ -150,6 +159,7 @@
     },
     {
       "name": "Dust-Ash RGB",
+      "autogen": false,
       "expression": "chm16-chm15, chm15-chm14, chm15",
       "image": {
         "individual_equalize": true,
@@ -166,6 +176,7 @@
     },
     {
       "name": "Fire Temperature RGB",
+      "autogen": false,
       "expression": "chm12, chm11, chm10",
       "image": {
         "white_balance": true,
@@ -180,6 +191,7 @@
     },
     {
       "name": "Day Land-Cloud Fire RGB",
+      "autogen": false,
       "expression": "sm=(i1, sun_angle, 0.000000, 8.000000);ref_channel=i1;sm*(chm11) + (1-sm)*(1-chi5), sm*(chi2) + (1-sm)*(1-chi5), sm*(chi1) + (1-sm)*(1-chi5)"
     },
     {
@@ -388,6 +400,7 @@
     },
     {
       "name": "AVHRR 221 False Color",
+      "autogen": false,
       "expression": "sm=(i2, sun_angle, 0.000000, 8.000000);sm*(chi2) + (1-sm)*(1-chi5), sm*(chi2) + (1-sm)*(1-chi5), sm*(chi1) + (1-sm)*(1-chi5)",
       "image": {
         "equalize": true,
@@ -417,10 +430,11 @@
         ]
       },
       "description": "descriptions/321.md",
-      "autogen": true
+      "autogen": false
     },
     {
       "name": "True Color",
+      "autogen": false,
       "expression": "sm=(m5, sun_angle, 0.000000, 8.000000);sm*(chm5) + (1-sm)*(1-chm15), sm*(chm4) + (1-sm)*(1-chm15), sm*(chm3) + (1-sm)*(1-chm15)",
       "image": {
         "equalize": true,

@@ -3,6 +3,7 @@
     "presets": [
         {
             "name": "AVHRR 221 False Color",
+            "autogen": false,
             "expression": "ch3, ch3, ch8",
             "image": {
                 "filters": [
@@ -36,6 +37,7 @@
         },
         {
             "name": "AVHRR 124 False Color",
+            "autogen": false,
             "expression": "ch3, ch8, 1-ch1",
             "image": {
                 "filters": [
@@ -52,6 +54,7 @@
         },
         {
             "name": "MERSI-LL Airmass",
+            "autogen": false,
             "expression": "ch8, ch6, ch4",
             "image": {
                 "filters": [
