@@ -4,13 +4,11 @@
 #include "common/codings/rotation.h"
 #include "common/widgets/themed_widgets.h"
 #include "diff.h"
+#include "fy3_sync.h"
 #include "logger.h"
 #include <cstdint>
 
 #define BUFFER_SIZE 8192
-
-// Return filesize
-uint64_t getFilesize(std::string filepath);
 
 namespace fengyun3
 {
@@ -26,6 +24,7 @@ namespace fengyun3
         viterbi2_out = new uint8_t[BUFFER_SIZE];
         diff_out = new uint8_t[BUFFER_SIZE * 20];
 
+        std::fill(errors, errors + 4, 0);
         fsfsm_file_ext = ".cadu";
     }
 
@@ -41,35 +40,94 @@ namespace fengyun3
 
     void FengyunAHRPTDecoderModule::process()
     {
-        // Configure deframer differently
+        static_assert(BUFFER_SIZE >= TEST_BITS_LENGTH && BUFFER_SIZE % 4 == 0, "invalid FY block size");
         deframer.STATE_SYNCING = 8;
         deframer.STATE_SYNCED = 16;
-
-        // Differential
         FengyunDiff diff;
         reedsolomon::ReedSolomon rs(reedsolomon::RS223);
-
         uint8_t frame_buffer[1024 * 10];
+        uint8_t first_frame[1024];
+        bool pending_frame = false, confirmed = false;
 
-        // Tests
-        int shift = 0;
-        bool iq_invert = true;
-        bool invert_branches = false;
-        int noSyncRuns = 0, viterbiNoSyncRun = 0;
+        sync::Acquisition acquisition(d_viterbi_ber_threasold, d_viterbi_outsync_after);
+        sync::Phase phase;
+        sync::Carry carry;
+        sync::Order order = sync::Order::unknown;
+        bool tracking = false;
+        int prefix = 0, bad_blocks = 0, discard_bits = 0;
 
+        const auto search_again = [&]() {
+            viterbi1.reset();
+            viterbi2.reset();
+            tracking = confirmed = pending_frame = false;
+            order = sync::Order::unknown;
+            carry = {};
+            diff = FengyunDiff{};
+            prefix = bad_blocks = 0;
+            // The core deframer has no reset API. Its first partial frame may
+            // span the discontinuity. Consume it, but never let it confirm lock.
+            discard_bits = deframer.CADU_SIZE - 1;
+        };
+
+        // read_data() does not expose gcount(). Bound reads to this completed
+        // file, including its last block, and never replay data on a short read.
+        const bool file = input_data_type == satdump::pipeline::DATA_FILE;
+        uint64_t remaining = file ? satdump::getFilesize(d_input_file) : 0;
+        if (file && (remaining == UINT64_MAX || remaining == 0))
+        {
+            logger->error("FY-3: unreadable or empty soft file: %s", d_input_file.c_str());
+            cleanup();
+            return;
+        }
+        if (file && (remaining & 1))
+            logger->warn("FY-3: ignoring the final incomplete IQ pair: %s", d_input_file.c_str());
         while (should_run())
         {
-            // Read a buffer
-            read_data((uint8_t *)soft_buffer, BUFFER_SIZE * 2);
-
-            rotate_soft(soft_buffer, BUFFER_SIZE * 2, PHASE_0, iq_invert);
-
-            for (int i = 0; i < BUFFER_SIZE; i++)
+            int bytes = BUFFER_SIZE * 2;
+            if (file)
             {
-                i_soft_buffer[i] = soft_buffer[(i + shift) * 2 + 0];
-                q_soft_buffer[i] = d_invert_second_viterbi ? ~soft_buffer[(i + shift) * 2 + 1] : soft_buffer[(i + shift) * 2 + 1]; // TODO SUPPORT SWAPPING
+                bytes = static_cast<int>(std::min<uint64_t>(remaining, bytes));
+                if (!bytes && !carry.pending)
+                    break;
+                if (bytes)
+                {
+                    read_data(reinterpret_cast<uint8_t *>(soft_buffer), bytes);
+                    if (!should_run())
+                    {
+                        logger->error("FY-3: short read, discarding truncated block: %s", d_input_file.c_str());
+                        break;
+                    }
+                    remaining -= bytes;
+                }
+            }
+            else if (input_fifo->read(reinterpret_cast<uint8_t *>(soft_buffer), bytes) != bytes)
+                break;
+
+            // A dangling byte cannot form an IQ pair.
+            int pairs = bytes / 2;
+            rotate_soft(soft_buffer, pairs * 2, PHASE_0, true);
+            for (int i = 0; i < pairs; ++i)
+            {
+                i_soft_buffer[i] = soft_buffer[i * 2];
+                q_soft_buffer[i] = d_invert_second_viterbi ? ~soft_buffer[i * 2 + 1] : soft_buffer[i * 2 + 1];
             }
 
+            if (!tracking)
+            {
+                if (!acquisition.select(i_soft_buffer, q_soft_buffer, pairs, phase))
+                    continue;
+                tracking = true;
+            }
+            if (phase.delayed)
+                pairs = carry.prepend(i_soft_buffer, q_soft_buffer, pairs, BUFFER_SIZE);
+
+            const int valid = sync::complete_bits(pairs, phase.shift);
+            if (!valid)
+                continue;
+            // Viterbi3_4's trellis size is fixed at construction, even when
+            // work() is called with a shorter length. Supply a complete block.
+            std::fill(i_soft_buffer + pairs, i_soft_buffer + BUFFER_SIZE, 0);
+            std::fill(q_soft_buffer + pairs, q_soft_buffer + BUFFER_SIZE, 0);
 #pragma omp parallel sections num_threads(2)
             {
 #pragma omp section
@@ -77,61 +135,74 @@ namespace fengyun3
 #pragma omp section
                 v2 = viterbi2.work(q_soft_buffer, BUFFER_SIZE, viterbi2_out);
             }
-            vout = std::min(v1, v2);
-
-            if (viterbi1.getState() == 0 || viterbi2.getState() == 0)
+            vout = std::min({v1, v2, valid});
+            if (!vout || viterbi1.getshift() != phase.shift || viterbi2.getshift() != phase.shift)
             {
-                viterbiNoSyncRun++;
-
-                if (viterbiNoSyncRun >= 10)
-                {
-                    if (shift == 0)
-                        shift = 1;
-                    else
-                        shift = 0;
-                }
+                search_again();
+                continue;
             }
 
-            // Perform differential decoding. Optionally invert viterbis (and not raw IQ pre-decoding, that would trigger a resync!)
-            diff.work2(invert_branches ? viterbi1_out : viterbi2_out, invert_branches ? viterbi2_out : viterbi1_out, vout, diff_out);
-
-            // Reconstruct into bytes and write to output file
-            if (v1 > 0 && v2 > 0)
+            diff.work2(viterbi2_out, viterbi1_out, vout, diff_out + prefix);
+            int length = prefix + 2 * vout;
+            bool good = false;
+            if (order == sync::Order::unknown)
+                order = sync::find_order(diff_out, length);
+            if (order == sync::Order::unknown)
             {
-                // Deframe / derand
-                int frames = deframer.work(diff_out, vout * 2, frame_buffer);
+                // Preserve an ASM split across adjacent blocks.
+                prefix = std::min(length, 30);
+                std::memmove(diff_out, diff_out + length - prefix, prefix);
+            }
+            else
+            {
+                prefix = 0;
+                if (order == sync::Order::swapped)
+                    for (int i = 0; i < length; i += 2)
+                        std::swap(diff_out[i], diff_out[i + 1]);
 
-                // Handle potential IQ swaps
-                if (deframer.getState() == deframer.STATE_NOSYNC)
+                const int skip = std::min(length, discard_bits);
+                if (skip)
                 {
-                    noSyncRuns++;
-
-                    if (noSyncRuns >= 10)
+                    deframer.work(diff_out, skip, frame_buffer);
+                    discard_bits -= skip;
+                }
+                const int frames = deframer.work(diff_out + skip, length - skip, frame_buffer);
+                for (int i = 0; i < frames; ++i)
+                {
+                    uint8_t *cadu = frame_buffer + 1024 * i;
+                    derand_ccsds(cadu + 4, 1020);
+                    rs.decode_interlaved(cadu + 4, true, 4, errors);
+                    const bool correctable = std::all_of(errors, errors + 4, [](int e) { return e >= 0; });
+                    good |= correctable;
+                    if (!confirmed)
                     {
-                        invert_branches = !invert_branches;
-                        noSyncRuns = 0;
+                        if (!correctable)
+                            continue;
+                        if (!pending_frame)
+                        {
+                            std::memcpy(first_frame, cadu, 1024);
+                            pending_frame = true;
+                            continue;
+                        }
+                        write_data(first_frame, 1024);
+                        confirmed = true;
+                        pending_frame = false;
                     }
-                }
-                else
-                {
-                    noSyncRuns = 0;
-                }
-
-                for (int i = 0; i < frames; i++)
-                {
-                    uint8_t *cadu = &frame_buffer[i * 1024];
-
-                    derand_ccsds(&cadu[4], 1024 - 4);
-
-                    // RS Correction
-                    rs.decode_interlaved(&cadu[4], true, 4, errors);
-
-                    // Write it out
-                    write_data((uint8_t *)cadu, 1024);
+                    // Keep the original output policy through brief dropouts.
+                    write_data(cadu, 1024);
                 }
             }
-        }
 
+            // BER alone can stay below threshold on the wrong parity. Bound
+            // time to reacquisition even if both Viterbis still claim lock.
+            bad_blocks = good ? 0 : bad_blocks + 1;
+            if ((!file || remaining || carry.pending) &&
+                (!viterbi1.getState() || !viterbi2.getState() || bad_blocks >= 4))
+                search_again();
+        }
+        // A short capture may contain just one complete, RS-valid CADU.
+        if (pending_frame)
+            write_data(first_frame, 1024);
         cleanup();
     }
 
