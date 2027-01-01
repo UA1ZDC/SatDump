@@ -109,16 +109,18 @@ namespace fengyun3
         inline Order find_order(const uint8_t *bits, int size)
         {
             constexpr uint32_t marker = 0x1acffc1du;
-            constexpr uint32_t swapped = ((marker & 0x55555555u) << 1) | ((marker & 0xaaaaaaaau) >> 1);
-            uint32_t word = 0;
-            for (int j = 0; j + 1 < size; j += 2)
+            // A marker may start on either bit of a QPSK pair. Swap the
+            // actual pairs before shifting, including both boundary pairs.
+            uint32_t word = 0, swapped = 0;
+            for (int j = 0; j < (size & ~1); ++j)
             {
-                word = (word << 2) | (bits[j] << 1) | bits[j + 1];
-                if (j < 30)
+                word = (word << 1) | bits[j];
+                swapped = (swapped << 1) | bits[j ^ 1];
+                if (j < 31)
                     continue;
                 if (word == marker || word == ~marker)
                     return Order::normal;
-                if (word == swapped || word == ~swapped)
+                if (swapped == marker || swapped == ~marker)
                     return Order::swapped;
             }
             return Order::unknown;

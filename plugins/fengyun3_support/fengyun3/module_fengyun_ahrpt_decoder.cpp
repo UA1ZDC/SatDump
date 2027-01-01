@@ -150,7 +150,7 @@ namespace fengyun3
             if (order == sync::Order::unknown)
             {
                 // Preserve an ASM split across adjacent blocks.
-                prefix = std::min(length, 30);
+                prefix = std::min(length, 32);
                 std::memmove(diff_out, diff_out + length - prefix, prefix);
             }
             else
